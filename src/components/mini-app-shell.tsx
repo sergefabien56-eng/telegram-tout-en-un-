@@ -16,7 +16,12 @@ import { Logo } from "@/components/logo";
 import { navIcon } from "@/components/nav-icons";
 import { Modal } from "@/components/modal";
 import { OrderAlertsBell } from "@/components/order-alerts-bell";
-import { activeNavItem, NAV_ITEMS, visibleNavFamilies } from "@/navigation.config";
+import {
+  activeNavItem,
+  NAV_ITEMS,
+  visibleNavFamilies,
+  type NavItem,
+} from "@/navigation.config";
 import { ThemeSync } from "@/components/theme-sync";
 import type { ThemeName } from "@/lib/theme";
 
@@ -113,14 +118,80 @@ export function MiniAppShell({
     return initial;
   });
 
+  // Rubriques dépliées : même logique que la barre latérale web. Celle qui
+  // contient la page courante s'ouvre au premier affichage.
+  const [openRubrics, setOpenRubrics] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    const courant = activeNavItem(NAV_ITEMS, pathname);
+    for (const mod of modules) {
+      for (const rubric of mod.rubrics) {
+        if (courant && rubric.views.some((view) => view.key === courant.key)) {
+          initial[`${mod.key}:${rubric.key}`] = true;
+        }
+      }
+    }
+    return initial;
+  });
+
   function toggleModule(key: string) {
     setOpenModules((previous) => ({ ...previous, [key]: !previous[key] }));
+  }
+
+  function toggleRubric(key: string) {
+    setOpenRubrics((previous) => ({ ...previous, [key]: !previous[key] }));
   }
 
   /** Tout ouvrir / tout fermer : un seul geste pour tout le menu. */
   function toggleAll() {
     const allOpen = moduleKeys.every((key) => openModules[key]);
-    setOpenModules(allOpen ? {} : Object.fromEntries(moduleKeys.map((key) => [key, true])));
+    if (allOpen) {
+      setOpenModules({});
+      setOpenRubrics({});
+      return;
+    }
+    setOpenModules(Object.fromEntries(moduleKeys.map((key) => [key, true])));
+    setOpenRubrics(
+      Object.fromEntries(
+        modules.flatMap((module) =>
+          module.rubrics.map((rubric) => [`${module.key}:${rubric.key}`, true]),
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Rendu d'une vue du menu : lien actif, lien inactif, ou mention
+   * « À venir » pour une fonction pas encore développée.
+   */
+  function rendreVue(item: NavItem, actif: boolean) {
+    if (item.soon) {
+      return (
+        <span
+          className="flex items-center gap-2 rounded-md px-2 py-1 text-[13px] text-nav-muted"
+          title={`${item.label} · bientôt`}
+          aria-label={`${item.label} · bientôt`}
+        >
+          <NavIcon name={item.icon} />
+          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          <span className="badge badge-neutral shrink-0">À venir</span>
+        </span>
+      );
+    }
+    return (
+      <Link
+        href={item.href}
+        onClick={() => setMoreOpen(false)}
+        aria-current={actif ? "page" : undefined}
+        className={`focusable flex items-center gap-2 rounded-md border-l-2 px-2 py-1 text-[13px] ${
+          actif
+            ? "border-l-nav-marker bg-nav-active-bg font-medium text-nav-active-text"
+            : "border-l-transparent text-nav-text hover:bg-nav-surface-hover"
+        }`}
+      >
+        <NavIcon name={item.icon} />
+        <span className="min-w-0 truncate">{item.label}</span>
+      </Link>
+    );
   }
 
   return (
@@ -266,44 +337,61 @@ export function MiniAppShell({
                         </button>
 
                         {isOpen ? (
-                          <ul
+                          <div
                             id={`module-${module.key}`}
-                            className="space-y-0.5 border-t border-nav-separator bg-card p-1.5"
+                            className="space-y-1 border-t border-nav-separator bg-card p-1.5"
                           >
-                            {module.items.map((item) => (
-                              <li key={item.key}>
-                                {item.soon ? (
-                                  <span
-                                    className="flex items-center gap-2 rounded-md px-2 py-1 text-[13px] text-nav-muted"
-                                    title={`${item.label} · bientôt`}
-                                    aria-label={`${item.label} · bientôt`}
+                            {/* Rubriques : chacune porte ses vues dans un menu déroulant. */}
+                            {module.rubrics.map((rubric) => {
+                              const rubricKey = `${module.key}:${rubric.key}`;
+                              const rubricOpen = Boolean(openRubrics[rubricKey]);
+                              const actif = activeNavItem(module.items, pathname);
+                              return (
+                                <div key={rubric.key}>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleRubric(rubricKey)}
+                                    aria-expanded={rubricOpen}
+                                    aria-controls={`rubric-${rubric.key}`}
+                                    className="focusable flex w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-[13px] font-medium text-nav-text hover:bg-nav-surface-hover"
                                   >
-                                    <NavIcon name={item.icon} />
-                                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                                    <span className="badge badge-neutral shrink-0">À venir</span>
-                                  </span>
-                                ) : (
-                                  <Link
-                                    href={item.href}
-                                    onClick={() => setMoreOpen(false)}
-                                    aria-current={
-                                      activeNavItem(module.items, pathname) === item
-                                        ? "page"
-                                        : undefined
-                                    }
-                                    className={`focusable flex items-center gap-2 rounded-md border-l-2 px-2 py-1 text-[13px] ${
-                                      activeNavItem(module.items, pathname) === item
-                                        ? "border-l-nav-marker bg-nav-active-bg font-medium text-nav-active-text"
-                                        : "border-l-transparent text-nav-text hover:bg-nav-surface-hover"
-                                    }`}
-                                  >
-                                    <NavIcon name={item.icon} />
-                                    <span className="min-w-0 truncate">{item.label}</span>
-                                  </Link>
-                                )}
-                              </li>
-                            ))}
-                          </ul>
+                                    <span className="flex min-w-0 items-center gap-2">
+                                      <NavIcon name={rubric.icon} />
+                                      <span className="min-w-0 truncate">{rubric.label}</span>
+                                    </span>
+                                    <ChevronDown
+                                      className={`h-3.5 w-3.5 shrink-0 text-nav-muted transition-transform ${
+                                        rubricOpen ? "rotate-180" : ""
+                                      }`}
+                                      aria-hidden="true"
+                                    />
+                                  </button>
+
+                                  {rubricOpen ? (
+                                    <ul
+                                      id={`rubric-${rubric.key}`}
+                                      className="mt-0.5 space-y-0.5 border-l border-nav-separator pl-2"
+                                    >
+                                      {rubric.views.map((view) => (
+                                        <li key={view.key}>{rendreVue(view, actif === view)}</li>
+                                      ))}
+                                    </ul>
+                                  ) : null}
+                                </div>
+                              );
+                            })}
+
+                            {/* Vues affichées directement sous le module. */}
+                            {module.entries.length > 0 ? (
+                              <ul className="space-y-0.5">
+                                {module.entries.map((item) => (
+                                  <li key={item.key}>
+                                    {rendreVue(item, activeNavItem(module.items, pathname) === item)}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
+                          </div>
                         ) : null}
                       </div>
                     );

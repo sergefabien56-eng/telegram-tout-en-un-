@@ -84,9 +84,6 @@ describe("navigation.config", () => {
     expect(new Set(soon)).toEqual(
       new Set([
         "Réseaux sociaux",
-        "Mouvements",
-        "Entrepôts",
-        "Inventaires",
         "Dépenses",
         "Achats",
         "Rapprochements",

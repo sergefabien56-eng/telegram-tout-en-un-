@@ -715,3 +715,94 @@ L'inversion de casse reste nécessaire **dans ce réseau** : l'adresse lowercase
 GitHub lui-même comme emplacement canonique, échoue ici avec `Repository not found` ;
 l'adresse capitalisée (`Sergefabien56-Eng`) passe et reçoit un simple avis
 « This repository moved ».
+
+---
+
+## Catalogue & stocks : deux rubriques, sept vues distinctes — 22/11/2026 (revu le 22/11/2026)
+
+### Ce qui a changé
+
+Le module **« Catalogue et stocks »** (section D) n'affiche plus sept entrées à plat : il
+affiche **deux rubriques**, chacune avec un menu déroulant de ses vues.
+
+| Rubrique | Vues | Routes | Permission |
+| --- | --- | --- | --- |
+| **Produits & catalogue** | Produits, Catégories, Prix, Stocks | `/produits`, `/categories`, `/prix`, `/stocks` | `products:read` (×3), `inventory:read` (Stocks) |
+| **Gestion du stock** | Mouvements, Entrepôts, Inventaires | `/mouvements`, `/entrepots`, `/inventaires` | `inventory:read` |
+
+**Correspondance ancien accès → nouvelle destination** (rien n'est perdu) :
+
+| Ancien accès | Nouvelle destination |
+| --- | --- |
+| Produits | Produits & catalogue → Produits (`/produits`) |
+| Catégories | Produits & catalogue → Catégories (`/categories`) |
+| Prix | Produits & catalogue → Prix (`/prix`) |
+| Stocks | Produits & catalogue → Stocks (`/stocks`) |
+| Mouvements (bientôt) | Gestion du stock → Mouvements (`/mouvements`) |
+| Entrepôts (bientôt) | Gestion du stock → Entrepôts (`/entrepots`) |
+| Inventaires (bientôt) | Gestion du stock → Inventaires (`/inventaires`) |
+
+Les trois dernières entrées n'étaient que des mentions « À venir » : elles sont devenues
+des **écrans réels**, avec leur propre page, leur propre contenu et leur permission
+`inventory:read` — pas de contenu générique partagé.
+
+### Ce qui n'a pas changé
+
+- **Routes** : les sept adresses sont inchangées.
+- **Permissions** : `products:read` pour Produits, Catégories et Prix ; `inventory:read`
+  pour Stocks, Mouvements, Entrepôts et Inventaires. Le contrôle reste **côté serveur**
+  (les pages renvoient un refus explicite si la permission manque).
+- **Données** : aucune table, aucune API distante et aucun flux n'ont été ajoutés. Les
+  trois vues de « Gestion du stock » lisent **les mêmes faits** que l'écran Stocks :
+  `productVariants.stockGlobal` et `stockUpdatedAt`, mis à jour par `GET /catalog/stock`.
+- **Parcours de création** : « Ajouter un produit » reste dans **Boutiques & plateformes**
+  (`/boutiques/produits/nouveau`), rattaché à une boutique choisie. Aucun second
+  parcours n'a été créé.
+- **Actions** : l'export CSV des stocks (`/api/shops/[id]/stocks/export`, permission
+  `inventory:read`, audit) est inchangé.
+
+### Ce que chaque écran dit, et ce qu'il ne dit pas
+
+| Vue | Elle montre | Elle ne montre pas |
+| --- | --- | --- |
+| **Mouvements** | la dernière quantité lue chez Jumia, sa date et son ancienneté | l'historique des variations, la cause d'un mouvement |
+| **Entrepôts** | l'emplacement du vendeur, les quantités déclarées | les emplacements Jumia Express : l'API Vendor Center n'expose qu'un **stock global**, sans ventilation par entrepôt |
+| **Inventaires** | la quantité enregistrée, comparée à un comptage physique **vide** | un écart jamais appliqué : aucune quantité n'est réécrite par l'application |
+
+**Règle de lecture appliquée partout** : une donnée absente s'affiche `—`, jamais `0`.
+Sur l'écran Prix, les colonnes **« Prix (Jumia) »** et **« Promo (Jumia) »** se distinguent
+de **« Prix d'achat (saisie) »**, qui reste une saisie manuelle — rien n'est repris de la
+plateforme.
+
+### Tests
+
+| Suite | Commande | Résultat |
+| --- | --- | --- |
+| Unitaires + intégration | `npm test` | **440 réussis / 7 ignorés** (61 fichiers) |
+| Navigation (nouveau) | `npx vitest run src/lib/__tests__/navigation-catalogue.test.ts` | **8 réussis** |
+| End-to-end (suite entière) | `npx playwright test` | **103 réussis / 0 échec** |
+| End-to-end (nouveau) | `npx playwright test e2e/catalogue-navigation.spec.ts` | **7 réussis** |
+| Accessibilité (7 vues) | `npx playwright test e2e/accessibilite.spec.ts` | **11 réussis** |
+| Statique | `npx tsc --noEmit` · `npx eslint .` | verts |
+| Build | `npm run build` | vert |
+
+`e2e/catalogue-navigation.spec.ts` vérifie : la structure exacte de la sidebar (deux
+rubriques, sept vues), le **contenu propre** de chacune des sept vues, la distinction
+Jumia / saisie locale sur les prix, l'absence de faux zéro sur les stocks, la structure
+identique dans la Mini App, et la lisibilité dans les **trois thèmes** (`night`, `light`,
+`dark`).
+
+`e2e/accessibilite.spec.ts` audite les sept vues en WCAG 2.1 AA, y compris `/stocks` en
+thème sombre.
+
+### Défaut trouvé et corrigé au passage
+
+Les vues directes d'un module étaient rendues dans une `<div>` : les `<li>` n'avaient plus
+de parent `<ul>`, ce que l'audit axe signalait comme une violation « listitem ». Les
+entrées directes sont désormais regroupées dans une liste (`app-shell.tsx`,
+`mini-app-shell.tsx`).
+
+### Captures
+
+`captures/catalogue-{night,light,dark}-{produits,categories,prix,stocks,mouvements,entrepots,inventaires}.png` ·
+`captures/mini-catalogue-rubriques.png`.

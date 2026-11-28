@@ -183,6 +183,44 @@ test.describe.serial("accessibilité des pages connectées", () => {
     await expectNoViolations(page, "ventes /commandes sombre");
   });
 
+  test("les sept vues du catalogue et du stock passent l'audit WCAG 2.1 AA", async ({ page }) => {
+    await login(page, email, password);
+
+    await page.request.post("/api/shops", {
+      data: {
+        name: "A11Y CATALOGUE",
+        externalShopId: `E2E-A11Y-C-${Date.now()}`,
+        country: "CI",
+        currency: "XOF",
+      },
+    });
+
+    // Les quatre vues de « Produits & catalogue » puis les trois vues de
+    // « Gestion du stock » : sept écrans distincts, sept audits.
+    for (const chemin of [
+      "/produits",
+      "/categories",
+      "/prix",
+      "/stocks",
+      "/mouvements",
+      "/entrepots",
+      "/inventaires",
+    ]) {
+      await page.goto(chemin);
+      await expectNoViolations(page, `catalogue ${chemin}`);
+    }
+
+    // Et dans le thème sombre, où le contraste doit rester lisible.
+    await page.goto("/stocks");
+    await page.evaluate(() => {
+      const racine = document.documentElement;
+      racine.setAttribute("data-theme", "dark");
+      racine.classList.add("dark");
+    });
+    await attendreLesTransitions(page);
+    await expectNoViolations(page, "catalogue /stocks sombre");
+  });
+
   test("les actions rapides se ferment à Échap et rendent le focus", async ({ page }) => {
     await login(page, email, password);
     await page.goto("/securite");

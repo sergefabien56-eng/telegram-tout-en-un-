@@ -93,14 +93,15 @@ test.describe.serial("Mini App — menu", () => {
       });
     }
 
-    // Une rubrique non développée : texte + badge, mais aucun lien.
-    await expect(dialog.getByText("Mouvements")).toBeVisible();
-    await expect(dialog.getByRole("link", { name: "Mouvements" })).toHaveCount(0);
-    await expect(dialog.locator("text=À venir").first()).toBeVisible();
+    // Les vues de « Gestion du stock » sont désormais des écrans réels.
+    await expect(dialog.getByRole("link", { name: "Mouvements", exact: true })).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Entrepôts", exact: true })).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Inventaires", exact: true })).toBeVisible();
 
-    // Les rubriques « à venir » n'ont pas de lien mort.
+    // Une rubrique non développée : texte + badge, mais aucun lien.
     await expect(dialog.getByRole("link", { name: "Réseaux sociaux" })).toHaveCount(0);
     await expect(dialog.getByText("Réseaux sociaux")).toBeVisible();
+    await expect(dialog.locator("text=À venir").first()).toBeVisible();
 
     // Tout fermer : les rubriques disparaissent (il reste « version web »).
     await dialog.getByRole("button", { name: "Tout fermer" }).click();

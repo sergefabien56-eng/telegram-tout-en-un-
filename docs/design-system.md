@@ -131,6 +131,42 @@ export const NAV_ITEMS: NavItem[] = [
 
 Le **même** fichier alimente le menu latéral (desktop), le menu compact (mobile) et la Mini App.
 
+#### 4.1.1 Rubriques de navigation (module → rubrique → vue)
+
+Un module peut regrouper ses vues sous des **rubriques**. Chaque rubrique porte un menu
+déroulant de ses vues ; chaque vue garde sa propre page, sa propre permission et son propre
+écran. Un choix de menu n'ouvre **jamais** un écran générique.
+
+Le module **« Catalogue et stocks »** (section D) est structuré en deux rubriques :
+
+| Rubrique | Vues | Routes | Permission |
+|---|---|---|---|
+| **Produits & catalogue** | Produits, Catégories, Prix, Stocks | `/produits`, `/categories`, `/prix`, `/stocks` | `products:read` pour les trois premières, `inventory:read` pour Stocks |
+| **Gestion du stock** | Mouvements, Entrepôts, Inventaires | `/mouvements`, `/entrepots`, `/inventaires` | `inventory:read` |
+
+Règles :
+
+- une rubrique dont aucune vue n'est autorisée est **masquée** ;
+- la rubrique qui contient la page courante s'ouvre au premier affichage ;
+- « Tout ouvrir / Tout fermer » déplie les modules **et** leurs rubriques ;
+- la structure est **identique** dans la barre latérale web et dans le tiroir de la Mini App.
+
+Les sept vues restent **distinctes** et ne partagent aucun contenu générique :
+
+| Vue | Ce qu'elle montre | Ce qu'elle ne montre pas |
+|---|---|---|
+| Produits | catalogue enregistré, ajout d'un produit **depuis Boutiques & plateformes** | — |
+| Catégories | arborescence des catégories lues chez Jumia | — |
+| Prix | prix de vente et promotion **lus chez Jumia**, prix d'achat **saisi à la main**, marge | un prix d'achat repris de la plateforme |
+| Stocks | quantité déclarée, stock faible, dernière synchronisation | un « 0 » pour une quantité jamais relevée |
+| Mouvements | dernier relevé par déclinaison et sa date | l'historique des variations, la cause d'un mouvement |
+| Entrepôts | emplacement du vendeur, quantités déclarées | les emplacements Jumia Express (non lisibles) |
+| Inventaires | quantité enregistrée comparée au comptage physique | un écart jamais appliqué automatiquement |
+
+**Règle de lecture des quantités** : une donnée absente s'affiche `—`, jamais `0`. Les
+quantités viennent de Jumia ; seule la saisie manuelle est locale. Un écart d'inventaire ne
+jamais corrigé automatiquement.
+
 ### 4.2 Menu latéral (Web desktop)
 
 - Largeur 18 rem (mode « rail » : 4,5 rem, icônes seules), fond `nav-bg`, textes `nav-text`,

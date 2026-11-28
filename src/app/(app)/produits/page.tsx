@@ -38,6 +38,10 @@ export default async function ProduitsPage() {
     );
   }
 
+  // La création d'un produit est proposée ici, mais elle reste le fait
+  // d'une boutique : elle se fait depuis « Boutiques & Plateformes ».
+  const canWrite = Boolean(access?.permissions.has("products:write"));
+
   const products = await listProducts(shop.id, 100);
   const variants = await listVariants(shop.id, 1000);
 
@@ -65,6 +69,12 @@ export default async function ProduitsPage() {
           Boutique : <span className="font-medium text-night">{shop.name}</span> ·{" "}
           {shop.remoteShopName ? `Jumia : ${shop.remoteShopName}` : "non rattachée"}.
         </p>
+        {canWrite ? (
+          <p className="mt-2 text-xs text-muted">
+            La création d&apos;un produit reste rattachée à une boutique : elle se fait depuis
+            « Boutiques &amp; Plateformes », sur cette boutique.
+          </p>
+        ) : null}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">

@@ -62,26 +62,29 @@ export default async function PrixPage({
       <div>
         <h1 className="text-2xl font-semibold text-night">Prix</h1>
         <p className="mt-1 text-sm text-muted">
-          Prix de vente enregistrés pour chaque déclinaison. Le prix d&apos;achat se saisit
-          <span className="font-medium text-night">à la main</span>, ici même : rien n&apos;est
-          repris de Jumia.
+          Prix de vente enregistrés pour chaque déclinaison. Le prix de vente et la promotion
+          viennent de <span className="font-medium text-night">Jumia</span> ; le prix d&apos;achat
+          se saisit <span className="font-medium text-night">à la main</span>, ici même : rien
+          n&apos;est repris de Jumia.
         </p>
       </div>
 
-      <section className="card flex flex-wrap items-end justify-between gap-3 p-5">
-        <ShopSelect
-          shops={scope.allowed}
-          selected={values.boutique}
-          currentShopId={scope.currentShopId}
-        />
-        {singleShopId ? (
-          <ExportButton
-            href={`/api/shops/${singleShopId}/produits/export`}
-            count={rows.length}
-            label="Exporter les prix (CSV)"
+      {scope.allowed.length > 1 || rows.length > 0 ? (
+        <section className="card flex flex-wrap items-end justify-between gap-3 p-5">
+          <ShopSelect
+            shops={scope.allowed}
+            selected={values.boutique}
+            currentShopId={scope.currentShopId}
           />
-        ) : null}
-      </section>
+          {singleShopId ? (
+            <ExportButton
+              href={`/api/shops/${singleShopId}/produits/export`}
+              count={rows.length}
+              label="Exporter les prix (CSV)"
+            />
+          ) : null}
+        </section>
+      ) : null}
 
       {shopIds.length > 1 ? (
         <section className="card p-5">
@@ -104,8 +107,10 @@ export default async function PrixPage({
                     <th className="py-2 pr-3">SKU</th>
                     <th className="py-2 pr-3">Produit</th>
                     <th className="py-2 pr-3">Déclinaison</th>
-                    <th className="py-2 text-right">Prix</th>
-                    <th className="py-2 text-right">Promo</th>
+                    <th className="py-2 text-right">Prix (Jumia)</th>
+                    <th className="py-2 text-right">Promo (Jumia)</th>
+                    <th className="py-2 text-right">Prix d&apos;achat (saisie)</th>
+                    <th className="py-2 text-right">Marge</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -146,6 +151,13 @@ export default async function PrixPage({
               </table>
             </div>
           )}
+          {rows.length > 0 ? (
+            <p className="mt-3 text-xs text-muted">
+              Prix et promotion : valeurs lues chez Jumia. Prix d&apos;achat : saisie locale,
+              jamais recopiée depuis la plateforme. Une valeur absente s&apos;affiche « — » : elle
+              n&apos;est jamais remplacée par 0.
+            </p>
+          ) : null}
         </section>
       )}
     </div>

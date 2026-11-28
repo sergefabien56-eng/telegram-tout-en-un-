@@ -13,6 +13,11 @@
  *   bouton mort ni de donnée simulée).
  * - `href` peut porter une ancre (`/page#partie`) quand la rubrique est une
  *   section d'une page existante.
+ *
+ * **Rubriques** : un module peut regrouper ses vues sous quelques rubriques
+ * (`NavRubric`) — c'est le cas du module « Catalogue et stocks ». Une rubrique
+ * n'est pas une page : c'est un intitulé qui porte un menu déroulant de
+ * vues, chacune avec sa propre route et ses propres permissions.
  */
 
 export type NavSection = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H";
@@ -116,14 +121,35 @@ export const NAV_FAMILIES: NavFamily[] = [
 export type NavModule = {
   key: NavSection;
   label: string;
+  /** Toutes les vues du module (rubriques comprises) : sert au repérage de la page active. */
   items: NavItem[];
+  /** Vues affichées directement sous le module (celles qui ne sont dans aucune rubrique). */
+  entries: NavItem[];
+  /** Rubriques du module : chacune ouvre un menu déroulant de vues. */
+  rubrics: NavRubric[];
+};
+
+/**
+ * Rubrique — deuxième niveau de regroupement dans un module.
+ *
+ * Une rubrique n'est **pas** une page : c'est un intitulé qui porte un menu
+ * déroulant de vues. Chaque vue conserve sa route, sa permission et son
+ * contrôle d'accès d'origine : rien n'est fusionné, rien n'est perdu.
+ */
+export type NavRubric = {
+  key: string;
+  label: string;
+  icon: string;
+  /** Vues accessibles dans la rubrique (chacune a sa propre page). */
+  views: NavItem[];
 };
 
 /**
  * Familles et modules réellement visibles pour un jeu de permissions.
  *
  * Une famille sans module visible est masquée : la barre latérale ne
- * montre jamais une famille vide.
+ * montre jamais une famille vide. Un module dont toutes les vues sont
+ * regroupées sous des rubriques n'affiche que ces rubriques.
  */
 export function visibleNavFamilies(
   permissions: ReadonlySet<string>,
@@ -133,14 +159,112 @@ export function visibleNavFamilies(
     modules: family.sections
       .map((key) => NAV_SECTIONS.find((section) => section.key === key))
       .filter((section): section is (typeof NAV_SECTIONS)[number] => Boolean(section))
-      .map((section) => ({
-        key: section.key,
-        label: section.label,
-        items: getNavItems(section.key, permissions),
-      }))
+      .map((section) => {
+        const items = getNavItems(section.key, permissions);
+        return {
+          key: section.key,
+          label: section.label,
+          items,
+          entries: getNavEntries(section.key, permissions),
+          rubrics: getNavRubrics(section.key, permissions),
+        };
+      })
       .filter((module) => module.items.length > 0),
   })).filter((entry) => entry.modules.length > 0);
 }
+
+/**
+ * Rubriques du module « Catalogue et stocks ».
+ *
+ * Les sept vues qui existaient restent **les mêmes** — mêmes routes, mêmes
+ * permissions, mêmes contrôles d'accès. Seule leur **présentation** change :
+ * deux rubriques, chacune avec son menu déroulant.
+ *
+ * - « Produits & catalogue » : Produits, Catégories, Prix, Stocks ;
+ * - « Gestion du stock » : Mouvements, Entrepôts, Inventaires.
+ *
+ * Les trois vues de « Gestion du stock » ne sont **pas** la même chose qu'un
+ * stock : un mouvement (quand et pourquoi une quantité a changé), un
+ * emplacement (où le stock se trouve) et un inventaire (comptage physique)
+ * restent trois écrans distincts.
+ */
+const CATALOG_RUBRICS: NavRubric[] = [
+  {
+    key: "catalog",
+    label: "Produits & catalogue",
+    icon: "Package",
+    views: [
+      {
+        key: "products",
+        label: "Produits",
+        href: "/produits",
+        icon: "Package",
+        section: "D",
+        permission: "products:read",
+      },
+      {
+        key: "catalog-categories",
+        label: "Catégories",
+        href: "/categories",
+        icon: "Tag",
+        section: "D",
+        permission: "products:read",
+      },
+      {
+        key: "catalog-prices",
+        label: "Prix",
+        href: "/prix",
+        icon: "TrendingUp",
+        section: "D",
+        permission: "products:read",
+      },
+      {
+        key: "inventory",
+        label: "Stocks",
+        href: "/stocks",
+        icon: "Boxes",
+        section: "D",
+        permission: "inventory:read",
+      },
+    ],
+  },
+  {
+    key: "stock-management",
+    label: "Gestion du stock",
+    icon: "ClipboardCheck",
+    views: [
+      {
+        key: "stock-moves",
+        label: "Mouvements",
+        href: "/mouvements",
+        icon: "ArrowLeftRight",
+        section: "D",
+        permission: "inventory:read",
+      },
+      {
+        key: "warehouses",
+        label: "Entrepôts",
+        href: "/entrepots",
+        icon: "Warehouse",
+        section: "D",
+        permission: "inventory:read",
+      },
+      {
+        key: "inventories",
+        label: "Inventaires",
+        href: "/inventaires",
+        icon: "ClipboardCheck",
+        section: "D",
+        permission: "inventory:read",
+      },
+    ],
+  },
+];
+
+/** Rubriques par module. Un module sans rubrique affiche ses vues directement. */
+export const NAV_RUBRICS: Partial<Record<NavSection, NavRubric[]>> = {
+  D: CATALOG_RUBRICS,
+};
 
 export const NAV_ITEMS: NavItem[] = [
   // --- A. Pilotage --------------------------------------------------------
@@ -285,65 +409,10 @@ export const NAV_ITEMS: NavItem[] = [
   },
 
   // --- D. Catalogue et stocks ---------------------------------------------
-  {
-    key: "products",
-    label: "Produits",
-    href: "/produits",
-    icon: "Package",
-    section: "D",
-    permission: "products:read",
-  },
-  {
-    key: "catalog-categories",
-    label: "Catégories",
-    href: "/categories",
-    icon: "Tag",
-    section: "D",
-    permission: "products:read",
-  },
-  {
-    key: "catalog-prices",
-    label: "Prix",
-    href: "/prix",
-    icon: "TrendingUp",
-    section: "D",
-    permission: "products:read",
-  },
-  {
-    key: "inventory",
-    label: "Stocks",
-    href: "/stocks",
-    icon: "Boxes",
-    section: "D",
-    permission: "inventory:read",
-  },
-  {
-    key: "stock-moves",
-    label: "Mouvements",
-    href: "/mouvements",
-    icon: "ArrowLeftRight",
-    section: "D",
-    permission: "inventory:read",
-    soon: true,
-  },
-  {
-    key: "warehouses",
-    label: "Entrepôts",
-    href: "/entrepots",
-    icon: "Warehouse",
-    section: "D",
-    permission: "inventory:read",
-    soon: true,
-  },
-  {
-    key: "inventories",
-    label: "Inventaires",
-    href: "/inventaires",
-    icon: "ClipboardCheck",
-    section: "D",
-    permission: "inventory:read",
-    soon: true,
-  },
+  // Les sept vues sont **inchangées** (mêmes routes, mêmes permissions) :
+  // elles sont simplement regroupées sous deux rubriques, chacune portant
+  // un menu déroulant de vues distinctes.
+  ...CATALOG_RUBRICS.flatMap((rubric) => rubric.views),
 
   // --- E. Finances et comptabilité ----------------------------------------
   {
@@ -581,6 +650,16 @@ export function activeNavItem(items: NavItem[], pathname: string): NavItem | und
 }
 
 /**
+ * Une vue est-elle visible pour ce jeu de permissions ?
+ *
+ * La permission « * » (propriétaire d'au moins une boutique) ouvre toutes
+ * les entrées, comme le fait l'affichage du menu.
+ */
+export function canSeeNavItem(item: NavItem, permissions: ReadonlySet<string>): boolean {
+  return !item.permission || permissions.has(item.permission) || permissions.has("*");
+}
+
+/**
  * Retourne les éléments d'une section, filtrés par permissions.
  *
  * La permission « * » (propriétaire d'au moins une boutique) ouvre toutes
@@ -588,8 +667,38 @@ export function activeNavItem(items: NavItem[], pathname: string): NavItem | und
  */
 export function getNavItems(section: NavSection, permissions: ReadonlySet<string>): NavItem[] {
   return NAV_ITEMS.filter(
-    (item) =>
-      item.section === section &&
-      (!item.permission || permissions.has(item.permission) || permissions.has("*")),
+    (item) => item.section === section && canSeeNavItem(item, permissions),
   );
+}
+
+/**
+ * Rubriques visibles d'un module.
+ *
+ * Une rubrique dont aucune vue n'est visible est **masquée** : on n'affiche
+ * jamais un menu déroulant vide. Les vues gardent leur permission d'origine.
+ */
+export function getNavRubrics(
+  section: NavSection,
+  permissions: ReadonlySet<string>,
+): NavRubric[] {
+  return (NAV_RUBRICS[section] ?? [])
+    .map((rubric) => ({
+      ...rubric,
+      views: rubric.views.filter((view) => canSeeNavItem(view, permissions)),
+    }))
+    .filter((rubric) => rubric.views.length > 0);
+}
+
+/**
+ * Vues d'un module affichées **directement** sous le module : celles qui
+ * n'appartiennent à aucune rubrique.
+ */
+export function getNavEntries(
+  section: NavSection,
+  permissions: ReadonlySet<string>,
+): NavItem[] {
+  const regroupes = new Set(
+    (NAV_RUBRICS[section] ?? []).flatMap((rubric) => rubric.views.map((view) => view.key)),
+  );
+  return getNavItems(section, permissions).filter((item) => !regroupes.has(item.key));
 }
