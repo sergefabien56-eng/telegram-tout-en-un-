@@ -682,8 +682,36 @@ identique à celui appliqué (`ALTER TABLE "users" ADD COLUMN "theme" text;`).
 
 ## Mise en production
 
-Le commit est créé dans ce poste de travail, qui **ne possède pas de dépôt distant
-configuré** (`.git/config` est vide) : le `push` et le déploiement Render restent à
-effectuer depuis le poste qui porte le dépôt, en SSH, avec le nom de propriétaire
-**capitalisé** (`Sergefabien56-Eng`) — voir la note « Note sur l'accès au dépôt »
-ci-dessus.
+Le lot est **commité, poussé et déployé**.
+
+| Élément | Valeur |
+| --- | --- |
+| Commit | `4e03f4c` — `feat(interface): trois thèmes par compte et barre latérale en familles` |
+| Branche distante | `main` = `4e03f4c987d5db3397114a26e0b51a176eaf3624` (poussé par avance rapide, sans réécriture) |
+| CI | run `46184045549` — **verte** |
+| Déploiement | run `46184189599` (« Déploiement Render ») — **succès** |
+| Production | `https://tout-en-un-business-manager.onrender.com` — `/api/health` publie `commit: 4e03f4c987d5db3397114a26e0b51a176eaf3624`, `migrations.ok: true` |
+
+### Contrôles effectués sur la production déployée
+
+| Contrôle | Attendu | Constaté |
+| --- | --- | --- |
+| `/api/health` | commit `4e03f4c`, migrations `ok` | **conforme** |
+| Migration `0020_user_theme` | appliquée au démarrage du service | **`migrations.ok: true`** |
+| `/` | 200, thème bleu nuit par défaut | **200**, `data-theme="night"`, script de thème présent |
+| `/login` | 200 | **200** |
+| `/apparence` sans session | 307 vers `/login` | **307** |
+| `GET /api/preferences/theme` sans session | 401 | **401** `« Non authentifié. »` |
+
+### Note sur l'accès au dépôt
+
+Le dépôt distant a été rétabli dans le poste de travail
+(`git remote add origin git@github.com:Sergfabien56-Eng/telegram-tout-en-un-.git`).
+La clé SSH du poste (`~/.ssh/id_ed25519_toutenun`) n'avait pas les permissions
+attendues par OpenSSH (`0644`) : `chmod 600` a été appliqué.
+
+L'inversion de casse reste nécessaire **dans ce réseau** : l'adresse lowercase
+(`git@github.com:sergfabien56-eng/telegram-tout-en-un-.git`), pourtant annoncée par
+GitHub lui-même comme emplacement canonique, échoue ici avec `Repository not found` ;
+l'adresse capitalisée (`Sergefabien56-Eng`) passe et reçoit un simple avis
+« This repository moved ».
