@@ -54,7 +54,7 @@ export function QuickActions() {
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="focusable inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-white hover:bg-primary-hover"
+        className="focusable inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-on-primary hover:bg-primary-hover"
       >
         <Plus className="h-4 w-4" aria-hidden="true" />
         <span className="hidden sm:inline">Actions rapides</span>

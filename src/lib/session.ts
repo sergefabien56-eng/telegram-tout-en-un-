@@ -3,6 +3,7 @@ import { sha256Hex } from "@/lib/crypto";
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from "@/lib/cookies";
 import { and, eq, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
+import { cache } from "react";
 
 /**
  * Sessions serveur (R4) — le cookie ne contient qu'un jeton opaque ;
@@ -31,7 +32,7 @@ export async function readSessionToken(): Promise<string | null> {
 }
 
 /** Résout le cookie en utilisateur authentifié, ou null. */
-export async function getSessionUser() {
+async function readSessionUser() {
   const token = await readSessionToken();
   if (!token) return null;
 
@@ -42,6 +43,8 @@ export async function getSessionUser() {
       email: schema.users.email,
       fullName: schema.users.fullName,
       isActive: schema.users.isActive,
+      /** Thème enregistré sur le compte (`null` = aucun choix). */
+      theme: schema.users.theme,
       sessionId: schema.sessions.id,
       expiresAt: schema.sessions.expiresAt,
     })
@@ -59,9 +62,27 @@ export async function getSessionUser() {
     id: row.id,
     email: row.email,
     fullName: row.fullName,
+    /** Préférence de thème du compte (`null` si l'utilisateur n'en a pas choisi). */
+    theme: row.theme,
     sessionId: row.sessionId,
   };
 }
+
+/**
+ * Session résolue **une seule fois par requête**.
+ *
+ * Le rendu serveur a besoin de la session à plusieurs endroits (layout
+ * racine pour le thème, layout applicatif pour les permissions, page
+ * elle-même) : sans cette mémoïsation, la même requête partirait trois
+ * fois à chaque page.
+ *
+ * `cache()` de React n'agit qu'au moment du rendu serveur : hors contexte
+ * React (routes API isolées), l'appel reste un simple passage-through.
+ */
+export const getSessionUser = cache(readSessionUser);
+
+/** Alias explicite : même session mémoïsée, un seul lecture par requête. */
+export const getSessionUserCached = getSessionUser;
 
 /** Invalide la session courante. */
 export async function revokeSession(sessionId: string) {

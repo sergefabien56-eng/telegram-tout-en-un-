@@ -277,7 +277,7 @@ export function JumiaAccounts({
                                 type="button"
                                 onClick={() => attach(account.id, shop.id)}
                                 disabled={busy}
-                                className="focusable rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover disabled:opacity-60"
+                                className="focusable rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-on-primary hover:bg-primary-hover disabled:opacity-60"
                               >
                                 {busy ? "Rattachement…" : "Créer et rattacher"}
                               </button>
@@ -373,7 +373,7 @@ export function JumiaAccounts({
         <button
           type="submit"
           disabled={status.kind === "loading"}
-          className="focusable mt-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+          className="focusable mt-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           Ajouter et vérifier
         </button>

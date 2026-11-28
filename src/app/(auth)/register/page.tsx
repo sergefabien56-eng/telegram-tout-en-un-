@@ -56,7 +56,7 @@ export default function RegisterPage() {
               </p>
               <Link
                 href="/login"
-                className="block w-full rounded-lg bg-primary px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-primary-hover"
+                className="block w-full rounded-lg bg-primary px-4 py-2.5 text-center text-sm font-medium text-on-primary hover:bg-primary-hover"
               >
                 Aller à la connexion
               </Link>
@@ -120,7 +120,7 @@ export default function RegisterPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white transition hover:bg-primary-hover disabled:opacity-60"
+                className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary transition hover:bg-primary-hover disabled:opacity-60"
               >
                 {loading ? "Création…" : "Créer mon compte"}
               </button>

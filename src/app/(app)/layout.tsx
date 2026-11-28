@@ -7,6 +7,7 @@ import { listUserShops } from "@/lib/shops";
 import { SHOP_COOKIE } from "@/lib/current-shop";
 import { getSessionUser } from "@/lib/session";
 import { isRole, ROLE_PERMISSIONS, roleHasPermission } from "@/lib/permissions";
+import { isThemeName } from "@/lib/theme";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 
@@ -44,6 +45,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     role: shop.role,
   }));
 
+  // Préférence de thème du compte (`null` = aucun choix enregistré).
+  const theme = isThemeName(user.theme) ? user.theme : null;
+
   // Boutiques dont l'utilisateur peut consulter les commandes : ce sont les
   // seules où la fraîcheur de la donnée a du sens.
   //
@@ -66,6 +70,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           shops={shellShops}
           permissions={[...permissions]}
           currentShopId={currentShopId}
+          theme={theme}
+          owner={user.id}
         >
           {children}
         </MiniAppShell>
@@ -81,6 +87,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         shops={shellShops}
         permissions={[...permissions]}
         currentShopId={currentShopId}
+        theme={theme}
+        owner={user.id}
       >
         {children}
       </AppShell>

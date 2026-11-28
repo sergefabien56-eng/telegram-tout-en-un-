@@ -5,6 +5,10 @@ import { createSession, sessionCookieOptions } from "@/lib/session";
 import { consumeTwoFactorChallenge } from "@/lib/totp";
 import { checkSecondFactor } from "@/lib/two-factor";
 import { cookies } from "next/headers";
+import { themeCookieOptions } from "@/lib/cookies";
+import { getDb, schema } from "@/db";
+import { eq } from "drizzle-orm";
+import { DEFAULT_THEME, isThemeName } from "@/lib/theme";
 
 /**
  * POST /api/auth/2fa/verify — valide le second facteur puis ouvre la session.
@@ -53,6 +57,18 @@ export async function POST(request: Request) {
   const { token } = await createSession(userId, ip, userAgent);
   const store = await cookies();
   store.set(sessionCookieOptions.name, token, sessionCookieOptions);
+  // Le thème du compte est recopié en cookie (repli technique côté serveur).
+  const themeRows = await getDb()
+    .select({ theme: schema.users.theme })
+    .from(schema.users)
+    .where(eq(schema.users.id, userId))
+    .limit(1);
+  const theme = themeRows[0]?.theme;
+  store.set(
+    themeCookieOptions.name,
+    isThemeName(theme) ? theme : DEFAULT_THEME,
+    themeCookieOptions,
+  );
 
   await recordLoginAttempt("", ip, true);
   await audit({

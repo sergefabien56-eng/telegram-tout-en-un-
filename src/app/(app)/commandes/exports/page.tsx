@@ -126,7 +126,7 @@ export default async function ExportsPage({
 
           <button
             type="submit"
-            className="focusable inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-hover"
+            className="focusable inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-hover"
           >
             Télécharger le CSV
           </button>

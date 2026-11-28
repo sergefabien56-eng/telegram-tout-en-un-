@@ -583,3 +583,107 @@ changements de préférence du système en direct.
 Test de non-régression `e2e/apparence-theme.spec.ts` (3 scénarios) : il
 **échoue** avec l'ancien script (2 échecs sur 3) et passe avec la
 correction.
+
+---
+
+# Refonte de l'interface : trois thèmes et barre latérale en familles — 22/11/2026
+
+Lot d'interface, **sans aucune modification métier** : routes, permissions, API et
+données sont inchangés. Détail : `docs/design-system.md` § 4.2 et § 4.5.
+
+## Ce qui a changé
+
+| Élément | Avant | Après |
+| --- | --- | --- |
+| Thèmes | deux modes (clair / sombre) + un choix « système » | **trois thèmes explicites** : « Bleu nuit / turquoise », « Clair », « Sombre » |
+| Portée du choix | navigateur (`localStorage`) | **compte** (`users.theme`, migration `0020_user_theme`) |
+| Barre latérale | huit sections A–H à plat | **quatre familles** `01`–`04`, modules et sous-rubriques inchangés |
+| Mini App | tiroir à plat | mêmes familles, seuls les accents Telegram conservés |
+| Réglage | dans l'en-tête | page dédiée **`/apparence`** (sans nouveau module de navigation) |
+
+### Le thème bleu nuit / turquoise
+
+Ce n'est pas une barre latérale sombre posée sur les deux autres modes : c'est une
+**palette complète** (fond `#0A1323`, surfaces `#0E192B` / `#142941` / `#172A40`,
+accent turquoise `#78D9E9`), appliquée à toute l'application. Il est le thème par
+défaut à la première ouverture.
+
+## La règle de cohérence (compte prioritaire, copie locale rattachée)
+
+Trois sources, dans cet ordre :
+
+1. **la préférence du compte** (`users.theme`) — elle fait toujours foi ;
+2. **la copie locale** du navigateur (`teu-theme`), reprise seulement si elle est
+   « libre » ou si son propriétaire (`teu-theme-owner`) est le compte courant ;
+3. **le cookie** `teu_theme` (miroir technique), puis le thème par défaut.
+
+Cette règle est appliquée **deux fois, avec la même définition** : côté serveur
+(`src/app/layout.tsx`) et côté client, dans le script exécuté avant la première
+peinture (`src/components/theme-script.tsx`). Une copie locale plus ancienne ne peut
+donc plus provoquer un bref « flash » du mauvais thème, et le thème d'un compte n'est
+jamais hérité par un autre sur un navigateur partagé.
+
+Le cookie technique est posé à la connexion (y compris 2FA et inscription) et à
+chaque changement de thème, et **supprimé à la déconnexion**.
+
+### Défauts trouvés et corrigés au passage
+
+| Défaut | Gravité | Correction |
+| --- | --- | --- |
+| `currentTheme()` lisait `document` pendant le rendu **serveur** de `/apparence` → `ReferenceError: document is not defined` | réelle | garde-fou `typeof document === "undefined"` + état initial du sélecteur rendu **identique** côté serveur et côté client (pas d'hydratation divergente) |
+| La session était relue jusqu'à trois fois par page (layout racine, layout applicatif, page) | performance | `getSessionUser` est mémoïsé par requête (`cache` de React) : **une seule lecture** |
+| Le cookie de thème n'était pas posé à l'inscription ni après validation 2FA | mineure | les trois chemins de connexion posent désormais le cookie |
+| Le cookie de thème survivait à la déconnexion | mineure | il est supprimé avec la session |
+
+### Contrastes (WCAG AA)
+
+Trois défauts de contraste ont été trouvés par l'audit `axe` de la suite E2E, et
+corrigés :
+
+| Emplacement | Avant | Après |
+| --- | --- | --- |
+| Pastille « Configuré » (page d'accueil) | `bg-green-50` + `text-success` → **1,66:1** | `badge-success` (fond teinté) → lisible |
+| Onglet actif de sous-rubrique | `bg-primary/50` + `text-night` → **4,22:1** | `bg-primary/10` + `text-primary-ink` |
+| Titre de famille (barre latérale, thème clair) | `text-nav-marker/90` → **3,96:1** | `text-nav-marker` → **4,62:1** |
+
+Le test de contrastes (`src/config/__tests__/contrast.test.ts`) couvre désormais les
+**trois** palettes (et non plus seulement `:root` et `.dark`), y compris les paires de
+la barre latérale et le texte posé sur le fond principal.
+
+## Tests
+
+| Suite | Commande | Résultat |
+| --- | --- | --- |
+| Unitaires + intégration | `npm test` | **432 réussis / 7 ignorés** (60 fichiers) |
+| End-to-end (suite entière) | `npx playwright test` | **95 réussis / 0 échec** |
+| Thèmes (modèle compte + propriétaire) | `npx vitest run src/lib/__tests__/theme.test.ts` | **10 réussis** |
+| Statique | `npm run typecheck` · `npm run lint` | verts |
+| Build | `npm run build` | vert |
+
+Le test permanent `e2e/apparence-theme.spec.ts` a été **réécrit** : il ne manipule
+plus `localStorage` comme si le thème appartenait au navigateur. Il vérifie six
+scénarios réels — persistance après rechargement, **priorité de la préférence du
+compte** sur une copie locale obsolète, **rejet d'une copie appartenant à un autre
+compte**, suivi du thème par le compte et non par le navigateur, indépendance vis-à-vis
+du thème du système, et stabilité après « Filtrer » (rechargement natif).
+
+## Base de données
+
+Migration `0020_user_theme` : `users.theme` (`text`, nullable). Les snapshots Drizzle
+manquants (`0019`, `0020`) ont été **régénérés** : `npx drizzle-kit generate` ne
+propose plus aucune modification de schéma, et le SQL généré pour `0020` est
+identique à celui appliqué (`ALTER TABLE "users" ADD COLUMN "theme" text;`).
+
+## Captures
+
+`captures/theme-night-web.png` · `captures/theme-light-web.png` ·
+`captures/theme-dark-web.png` · `captures/theme-apparence.png` ·
+`captures/theme-mini-app.png`.
+
+## Mise en production
+
+Le commit est créé dans ce poste de travail, qui **ne possède pas de dépôt distant
+configuré** (`.git/config` est vide) : le `push` et le déploiement Render restent à
+effectuer depuis le poste qui porte le dépôt, en SSH, avec le nom de propriétaire
+**capitalisé** (`Sergefabien56-Eng`) — voir la note « Note sur l'accès au dépôt »
+ci-dessus.

@@ -80,7 +80,7 @@ export function JumiaConnection() {
         type="button"
         onClick={run}
         disabled={status.kind === "loading"}
-        className="focusable mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+        className="focusable mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
       >
         {status.kind === "loading" ? "Test en cours…" : "Tester la connexion Jumia"}
       </button>

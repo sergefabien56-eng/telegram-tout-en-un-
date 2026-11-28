@@ -109,7 +109,7 @@ export function LabelPrintPanel({
           onClick={() => void run()}
           disabled={busy || !linked}
           title={linked ? undefined : "Rattachez d'abord la boutique à une boutique Jumia"}
-          className="focusable inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+          className="focusable inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Printer className={`h-4 w-4 ${busy ? "animate-pulse" : ""}`} aria-hidden="true" />
           {busy ? "Impression en cours…" : "Imprimer les étiquettes"}

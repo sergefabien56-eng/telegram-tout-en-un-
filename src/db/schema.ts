@@ -48,6 +48,13 @@ export const users = pgTable("users", {
   phone: text("phone"),
   locale: text("locale").notNull().default("fr"),
   timezone: text("timezone").notNull().default("Africa/Abidjan"),
+  /**
+   * Thème de l'interface **par utilisateur** : `night` (bleu nuit /
+   * turquoise, défaut), `light` ou `dark`. `null` = aucun choix enregistré :
+   * le thème par défaut s'applique. Un utilisateur ne change jamais le
+   * thème des autres.
+   */
+  theme: text("theme"),
   isActive: boolean("is_active").notNull().default(true),
   twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
   twoFactorSecretEnc: text("two_factor_secret_enc"),

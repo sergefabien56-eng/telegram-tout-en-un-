@@ -24,6 +24,7 @@ export type AuditAction =
   | "shop.member_removed"
   | "shop.member_role_changed"
   | "notifications.pref_changed"
+  | "user.theme_changed"
   | "admin.database_export"
   | "admin.jumia_test"
   | "admin.jumia_shops"

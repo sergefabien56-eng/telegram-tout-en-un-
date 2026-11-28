@@ -206,7 +206,7 @@ export function OrderAlertsBell({ compact = false }: { compact?: boolean }) {
                         <Link
                           href={alert.action.href}
                           onClick={() => void markRead(alert)}
-                          className="focusable inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover"
+                          className="focusable inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-on-primary hover:bg-primary-hover"
                         >
                           {alert.action.label}
                         </Link>

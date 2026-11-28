@@ -213,7 +213,7 @@ export function JumiaShopLink({
             type="button"
             onClick={link}
             disabled={!selected || busy}
-            className="focusable inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+            className="focusable inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Link2 className="h-4 w-4" aria-hidden="true" />
             Rattacher

@@ -87,7 +87,7 @@ export async function OrderAlertsList({
               {!alert.read ? <MarkAlertReadButton alertId={alert.id} /> : null}
               <Link
                 href={alert.action.href}
-                className="focusable rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover"
+                className="focusable rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-on-primary hover:bg-primary-hover"
               >
                 {alert.action.label}
               </Link>

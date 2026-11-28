@@ -44,7 +44,7 @@ export default function HomePage() {
             <li key={row.label} className="flex items-center justify-between py-2.5">
               <span className="text-sm">{row.label}</span>
               {row.ready ? (
-                <span className="badge bg-green-50 text-success">Configuré</span>
+                <span className="badge badge-success">Configuré</span>
               ) : (
                 <span className="badge badge-neutral">Non configuré</span>
               )}
@@ -86,7 +86,7 @@ export default function HomePage() {
       <section className="mt-8 flex flex-col gap-3 sm:flex-row">
         <a
           href="/login"
-          className="rounded-lg bg-primary px-5 py-2.5 text-center text-sm font-medium text-white transition hover:bg-primary-hover"
+          className="rounded-lg bg-primary px-5 py-2.5 text-center text-sm font-medium text-on-primary transition hover:bg-primary-hover"
         >
           Se connecter
         </a>

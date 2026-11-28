@@ -6,6 +6,8 @@ import { hashPassword } from "@/lib/password";
 import { eq } from "drizzle-orm";
 import { fail, ok, requestIp, requestUserAgent } from "@/lib/http";
 import { cookies } from "next/headers";
+import { themeCookieOptions } from "@/lib/cookies";
+import { DEFAULT_THEME } from "@/lib/theme";
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -62,6 +64,8 @@ export async function POST(request: Request) {
   const { token } = await createSession(user.id, ip, userAgent);
   const store = await cookies();
   store.set(sessionCookieOptions.name, token, sessionCookieOptions);
+  // Un compte neuf démarre sur le thème par défaut (bleu nuit / turquoise).
+  store.set(themeCookieOptions.name, DEFAULT_THEME, themeCookieOptions);
 
   await audit({ action: "auth.register", result: "success", userId: user.id, ip, userAgent });
 

@@ -331,7 +331,7 @@ export function OrderPreparationPanel({
                 !providerId
               }
               onClick={() => void envoyer("pack")}
-              className="focusable inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+              className="focusable inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
             >
               <PackageCheck className="h-4 w-4" aria-hidden="true" />
               Préparer les articles
@@ -366,7 +366,7 @@ export function OrderPreparationPanel({
                   type="button"
                   disabled={busy}
                   onClick={() => void envoyer("ready_to_ship")}
-                  className="focusable rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                  className="focusable rounded-lg bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Confirmer
                 </button>

@@ -867,7 +867,7 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
           type="button"
           onClick={() => void envoyer()}
           disabled={!complet || busy}
-          className="focusable mt-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+          className="focusable mt-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Send className="h-4 w-4" aria-hidden="true" />
           {busy ? "Envoi en cours…" : "Envoyer à Jumia"}

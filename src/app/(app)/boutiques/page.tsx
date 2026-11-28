@@ -199,7 +199,7 @@ export default function BoutiquesPage() {
       <div className="flex flex-wrap gap-3">
         <Link
           href="/boutiques/ajouter"
-          className="focusable inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-hover"
+          className="focusable inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-hover"
         >
           <Store className="h-4 w-4" aria-hidden="true" />
           Ajouter une boutique Jumia
@@ -223,7 +223,7 @@ export default function BoutiquesPage() {
           </p>
           <Link
             href="/boutiques/ajouter"
-            className="focusable mt-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-hover"
+            className="focusable mt-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-hover"
           >
             Ajouter une boutique Jumia
           </Link>
@@ -282,7 +282,7 @@ export default function BoutiquesPage() {
                   {peutVendre ? (
                     <Link
                       href={`/boutiques/produits/nouveau?boutique=${shop.id}`}
-                      className="focusable inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover"
+                      className="focusable inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-on-primary hover:bg-primary-hover"
                     >
                       <Package className="h-3.5 w-3.5" aria-hidden="true" />
                       Ajouter un produit
@@ -371,7 +371,7 @@ export default function BoutiquesPage() {
             </select>
             <button
               type="submit"
-              className="focusable rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover"
+              className="focusable rounded-lg bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hover"
             >
               Inviter
             </button>

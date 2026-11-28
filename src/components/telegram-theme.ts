@@ -3,10 +3,14 @@
 import { useEffect } from "react";
 
 /**
- * Thème Telegram (spec 4.4) : les `themeParams` fusionnent avec nos jetons.
+ * Thème Telegram (spec 4.4) : les `themeParams` s'accordent avec nos jetons.
  *
- * On ne remplace que les couleurs de surface et le texte ; `primary` reste
- * notre bleu tant que Telegram n'en fournit pas de cohérent.
+ * Le **thème choisi par l'utilisateur** prime désormais partout : la
+ * Mini App affiche le même rendu que le web, quel que soit le thème
+ * enregistré sur le compte (bleu nuit / turquoise, clair ou sombre).
+ * Telegram ne fournit plus qu'un **accent** (couleur de lien ou de bouton),
+ * qui s'accorde au client ; les surfaces, les textes et la classe `dark`
+ * restent pilotés par le thème choisi.
  */
 
 export type TelegramThemeParams = {
@@ -37,29 +41,13 @@ function setVariable(name: string, value: string) {
   document.documentElement.style.setProperty(name, value);
 }
 
-export function applyTelegramTheme(params: TelegramThemeParams, scheme: "light" | "dark") {
-  const root = document.documentElement;
-
-  // Le schéma Telegram pilote la classe `.dark` de notre thème.
-  root.classList.toggle("dark", scheme === "dark");
-
-  const surface = params.bg_color ? toRgbTriplet(params.bg_color) : null;
-  const card = params.secondary_bg_color ? toRgbTriplet(params.secondary_bg_color) : null;
-  const ink = params.text_color ? toRgbTriplet(params.text_color) : null;
-  const muted = params.hint_color ? toRgbTriplet(params.hint_color) : null;
+export function applyTelegramTheme(params: TelegramThemeParams) {
+  // Le thème du compte fait foi : on ne touche plus aux surfaces ni au
+  // texte. Seul l'accent Telegram est repris, pour rester accordé au
+  // client sans casser la cohérence des trois thèmes.
   const primary =
     params.link_color ?? (params.button_color ? toRgbTriplet(params.button_color) : null);
-
-  if (surface) {
-    setVariable("--surface", surface);
-    setVariable("--card", card ?? surface);
-  }
-  if (ink) setVariable("--ink", ink);
-  if (muted) setVariable("--muted", muted);
   if (primary) setVariable("--primary", primary);
-  if (scheme === "dark") {
-    setVariable("--night", ink ?? "226 232 245");
-  }
 }
 
 /** Observe les changements de thème Telegram (`themeChanged`). */
@@ -72,11 +60,11 @@ export function useTelegramTheme(
 ) {
   useEffect(() => {
     if (!webApp) return;
-    applyTelegramTheme(webApp.themeParams ?? {}, webApp.colorScheme ?? "light");
+    applyTelegramTheme(webApp.themeParams ?? {});
 
     const handler = () => {
       const app = (window as Window & { Telegram?: TelegramGlobal }).Telegram?.WebApp;
-      if (app) applyTelegramTheme(app.themeParams ?? {}, app.colorScheme ?? "light");
+      if (app) applyTelegramTheme(app.themeParams ?? {});
     };
     webApp.onEvent?.("themeChanged", handler);
     window.addEventListener("teu-theme-changed", handler);

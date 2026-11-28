@@ -2,6 +2,8 @@ import { audit } from "@/lib/audit";
 import { fail, ok, requestUserAgent } from "@/lib/http";
 import { clientIp, isLoginBlocked, recordLoginAttempt } from "@/lib/auth-rate-limit";
 import { createSession, sessionCookieOptions } from "@/lib/session";
+import { themeCookieOptions } from "@/lib/cookies";
+import { DEFAULT_THEME, isThemeName } from "@/lib/theme";
 import { issueTwoFactorChallenge } from "@/lib/totp";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { formatZodErrors, loginSchema } from "@/lib/validation";
@@ -52,6 +54,8 @@ async function authenticate(email: string, password: string, ip: string, userAge
       isActive: schema.users.isActive,
       fullName: schema.users.fullName,
       twoFactorEnabled: schema.users.twoFactorEnabled,
+      /** Thème enregistré sur le compte : il est posé en cookie à la connexion. */
+      theme: schema.users.theme,
     })
     .from(schema.users)
     .where(eq(schema.users.email, email))
@@ -99,6 +103,13 @@ async function authenticate(email: string, password: string, ip: string, userAge
   const { token } = await createSession(user.id, ip, userAgent);
   const store = await cookies();
   store.set(sessionCookieOptions.name, token, sessionCookieOptions);
+  // Le thème du compte est copié en cookie : le serveur rend la bonne
+  // palette dès la première peinture, sans « flash ».
+  store.set(
+    themeCookieOptions.name,
+    isThemeName(user.theme) ? user.theme : DEFAULT_THEME,
+    themeCookieOptions,
+  );
 
   await db
     .update(schema.users)

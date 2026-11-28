@@ -16,7 +16,9 @@ import { Logo } from "@/components/logo";
 import { navIcon } from "@/components/nav-icons";
 import { Modal } from "@/components/modal";
 import { OrderAlertsBell } from "@/components/order-alerts-bell";
-import { activeNavItem, NAV_ITEMS, NAV_SECTIONS } from "@/navigation.config";
+import { activeNavItem, NAV_ITEMS, visibleNavFamilies } from "@/navigation.config";
+import { ThemeSync } from "@/components/theme-sync";
+import type { ThemeName } from "@/lib/theme";
 
 type MiniAppShellProps = {
   user: { fullName: string; email: string };
@@ -25,6 +27,10 @@ type MiniAppShellProps = {
   permissions: string[];
   /** Boutique courante (cookie de sélection) : celle réellement affichée. */
   currentShopId?: string | null;
+  /** Thème enregistré sur le compte (`null` = aucun choix). */
+  theme?: ThemeName | null;
+  /** Identifiant du compte : rattache la copie locale du thème à ce compte. */
+  owner?: string;
   children: ReactNode;
 };
 
@@ -43,6 +49,8 @@ export function MiniAppShell({
   shops,
   permissions,
   currentShopId,
+  theme = null,
+  owner = "",
   children,
 }: MiniAppShellProps) {
   const pathname = usePathname();
@@ -86,18 +94,13 @@ export function MiniAppShell({
   // Modules et rubriques : la liste de `navigation.config.ts`, filtrée par les
   // permissions réelles. Rien n'est déclaré ici.
   const allowed = useMemo(() => new Set(permissions), [permissions]);
+  // Même regroupement que la barre latérale web : quatre familles, les
+  // huit modules inchangés. Les descriptions secondaires et la signature
+  // « Centre de contrôle » sont masquées ici : l'écran est étroit.
+  const familles = useMemo(() => visibleNavFamilies(allowed), [allowed]);
   const modules = useMemo(
-    () =>
-      NAV_SECTIONS.map((section) => ({
-        key: section.key,
-        label: section.label,
-        items: NAV_ITEMS.filter(
-          (item) =>
-            item.section === section.key &&
-            (!item.permission || allowed.has(item.permission) || allowed.has("*")),
-        ),
-      })).filter((module) => module.items.length > 0),
-    [allowed],
+    () => familles.flatMap((entry) => entry.modules),
+    [familles],
   );
   const moduleKeys = modules.map((module) => module.key);
   const [openModules, setOpenModules] = useState<Record<string, boolean>>(() => {
@@ -122,6 +125,8 @@ export function MiniAppShell({
 
   return (
     <div className="flex min-h-screen flex-col bg-surface">
+      {/* Le thème du compte fait foi. */}
+      <ThemeSync theme={theme} owner={owner} />
       {/* En-tête compact */}
       <header className="sticky top-0 z-20 border-b border-border bg-card">
         <div className="flex items-center gap-2 px-3 py-2">
@@ -211,66 +216,101 @@ export function MiniAppShell({
             {moduleKeys.every((key) => openModules[key]) ? "Tout fermer" : "Tout ouvrir"}
           </button>
 
-          <nav aria-label="Modules et rubriques" className="space-y-1.5">
-            {modules.map((module) => {
-              const isOpen = Boolean(openModules[module.key]);
-              return (
-                <div key={module.key} className="overflow-hidden rounded-lg border border-border">
-                  <button
-                    type="button"
-                    onClick={() => toggleModule(module.key)}
-                    aria-expanded={isOpen}
-                    aria-controls={`module-${module.key}`}
-                    className="focusable flex w-full items-center justify-between gap-2 bg-card px-3 py-2.5 text-left text-sm font-semibold text-night hover:bg-surface"
-                  >
-                    <span className="min-w-0 truncate">{module.label}</span>
-                    <ChevronDown
-                      className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`}
-                      aria-hidden="true"
-                    />
-                  </button>
+          <nav aria-label="Modules et rubriques" className="space-y-4">
+            {familles.map(({ family, modules: familyModules }, index) => (
+              <section key={family.key} aria-label={family.label}>
+                {index > 0 ? (
+                  <div aria-hidden="true" className="my-3 flex items-center gap-2">
+                    <span className="h-px flex-1 bg-nav-separator" />
+                    <span className="h-1 w-1 rounded-full bg-nav-separator" />
+                    <span className="h-px flex-1 bg-nav-separator" />
+                  </div>
+                ) : null}
 
-                  {isOpen ? (
-                    <ul
-                      id={`module-${module.key}`}
-                      className="space-y-0.5 border-t border-border p-1.5"
-                    >
-                      {module.items.map((item) => (
-                        <li key={item.key}>
-                          {item.soon ? (
-                            <span
-                              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted"
-                              title={`${item.label} · bientôt`}
-                              aria-label={`${item.label} · bientôt`}
-                            >
-                              <NavIcon name={item.icon} />
-                              <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                              <span className="badge badge-neutral shrink-0">À venir</span>
-                            </span>
-                          ) : (
-                            <Link
-                              href={item.href}
-                              onClick={() => setMoreOpen(false)}
-                              aria-current={
-                                activeNavItem(module.items, pathname) === item ? "page" : undefined
-                              }
-                              className={`focusable flex items-center gap-2 rounded-md px-2 py-1.5 text-sm ${
-                                activeNavItem(module.items, pathname) === item
-                                  ? "bg-primary-50 font-medium text-primary-600"
-                                  : "text-night hover:bg-surface"
-                              }`}
-                            >
-                              <NavIcon name={item.icon} />
-                              <span className="min-w-0 truncate">{item.label}</span>
-                            </Link>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
+                {/* Titre de famille : purement visuel. */}
+                <div className="mb-1.5 flex items-center gap-2 px-0.5">
+                  <span
+                    aria-hidden="true"
+                    className="text-[10px] font-semibold tabular-nums tracking-[0.18em] text-nav-marker"
+                  >
+                    {family.number}
+                  </span>
+                  <span aria-hidden="true" className="h-px w-3 bg-nav-marker/60" />
+                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-nav-title">
+                    {family.label}
+                  </h3>
                 </div>
-              );
-            })}
+
+                <div className="space-y-1.5">
+                  {familyModules.map((module) => {
+                    const isOpen = Boolean(openModules[module.key]);
+                    return (
+                      <div
+                        key={module.key}
+                        className="overflow-hidden rounded-lg border border-nav-family-border"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleModule(module.key)}
+                          aria-expanded={isOpen}
+                          aria-controls={`module-${module.key}`}
+                          className="focusable flex w-full items-center justify-between gap-2 bg-nav-surface px-3 py-2.5 text-left text-sm font-semibold text-nav-text hover:bg-nav-surface-hover"
+                        >
+                          <span className="min-w-0 truncate">{module.label}</span>
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-nav-muted transition-transform ${
+                              isOpen ? "rotate-180" : ""
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </button>
+
+                        {isOpen ? (
+                          <ul
+                            id={`module-${module.key}`}
+                            className="space-y-0.5 border-t border-nav-separator bg-card p-1.5"
+                          >
+                            {module.items.map((item) => (
+                              <li key={item.key}>
+                                {item.soon ? (
+                                  <span
+                                    className="flex items-center gap-2 rounded-md px-2 py-1 text-[13px] text-nav-muted"
+                                    title={`${item.label} · bientôt`}
+                                    aria-label={`${item.label} · bientôt`}
+                                  >
+                                    <NavIcon name={item.icon} />
+                                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                                    <span className="badge badge-neutral shrink-0">À venir</span>
+                                  </span>
+                                ) : (
+                                  <Link
+                                    href={item.href}
+                                    onClick={() => setMoreOpen(false)}
+                                    aria-current={
+                                      activeNavItem(module.items, pathname) === item
+                                        ? "page"
+                                        : undefined
+                                    }
+                                    className={`focusable flex items-center gap-2 rounded-md border-l-2 px-2 py-1 text-[13px] ${
+                                      activeNavItem(module.items, pathname) === item
+                                        ? "border-l-nav-marker bg-nav-active-bg font-medium text-nav-active-text"
+                                        : "border-l-transparent text-nav-text hover:bg-nav-surface-hover"
+                                    }`}
+                                  >
+                                    <NavIcon name={item.icon} />
+                                    <span className="min-w-0 truncate">{item.label}</span>
+                                  </Link>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
           </nav>
 
           <a

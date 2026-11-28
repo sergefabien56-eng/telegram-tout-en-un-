@@ -201,7 +201,7 @@ export function OrderSyncPanel({
           onClick={onLancer}
           disabled={busy || !linked}
           title={linked ? undefined : "Rattachez d'abord la boutique à une boutique Jumia"}
-          className="focusable inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+          className="focusable inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} aria-hidden="true" />
           {busy ? "Synchronisation en cours…" : "Synchroniser cette période"}
@@ -261,7 +261,7 @@ export function OrderSyncPanel({
             type="button"
             onClick={() => void run()}
             disabled={busy}
-            className="focusable rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover"
+            className="focusable rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-on-primary hover:bg-primary-hover"
           >
             Lancer quand même
           </button>

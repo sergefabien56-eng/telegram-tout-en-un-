@@ -47,7 +47,7 @@ function ResetForm({ token }: { token: string }) {
         </p>
         <Link
           href="/login"
-          className="block w-full rounded-lg bg-primary px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-primary-hover"
+          className="block w-full rounded-lg bg-primary px-4 py-2.5 text-center text-sm font-medium text-on-primary hover:bg-primary-hover"
         >
           Se connecter
         </Link>
@@ -79,7 +79,7 @@ function ResetForm({ token }: { token: string }) {
       <button
         type="submit"
         disabled={loading}
-        className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white transition hover:bg-primary-hover disabled:opacity-60"
+        className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary transition hover:bg-primary-hover disabled:opacity-60"
       >
         {loading ? "Enregistrement…" : "Enregistrer"}
       </button>

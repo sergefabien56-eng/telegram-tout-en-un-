@@ -53,6 +53,95 @@ export const NAV_SECTIONS: { key: NavSection; label: string }[] = [
   { key: "H", label: "Administration" },
 ];
 
+/**
+ * Familles de modules — **regroupement visuel** de la barre latérale.
+ *
+ * Les huit modules (les sections A à H) restent inchangés : mêmes routes,
+ * mêmes permissions, mêmes sous-menus, un menu déroulant par module. Les
+ * familles ne sont que des **titres visuels** : elles ne sont pas
+ * cliquables et n'ajoutent aucun niveau de menu.
+ *
+ * L'ordre est celui demandé : Pilotage, Commerce, Finances & analyses,
+ * Système.
+ */
+export type NavFamilyKey = "pilotage" | "commerce" | "finances" | "systeme";
+
+export type NavFamily = {
+  key: NavFamilyKey;
+  /** Numéro discret affiché en tête de famille (01 à 04). */
+  number: string;
+  /** Titre lisible de la famille. */
+  label: string;
+  /** Sous-titre court (masqué sur écran étroit et dans le tiroir Telegram). */
+  subtitle: string;
+  /** Signature affichée sur ordinateur uniquement. */
+  signature?: string;
+  /** Modules rattachés à la famille, dans l'ordre d'affichage. */
+  sections: NavSection[];
+};
+
+export const NAV_FAMILIES: NavFamily[] = [
+  {
+    key: "pilotage",
+    number: "01",
+    label: "Pilotage",
+    subtitle: "Vue d'ensemble de l'activité",
+    signature: "Centre de contrôle",
+    sections: ["A"],
+  },
+  {
+    key: "commerce",
+    number: "02",
+    label: "Commerce",
+    subtitle: "Ventes, boutiques et catalogue",
+    sections: ["B", "C", "D"],
+  },
+  {
+    key: "finances",
+    number: "03",
+    label: "Finances & analyses",
+    subtitle: "Comptabilité et rapports",
+    sections: ["E", "F"],
+  },
+  {
+    key: "systeme",
+    number: "04",
+    label: "Système",
+    subtitle: "Automatisation et administration",
+    sections: ["G", "H"],
+  },
+];
+
+/** Module (section) et ses rubriques visibles. */
+export type NavModule = {
+  key: NavSection;
+  label: string;
+  items: NavItem[];
+};
+
+/**
+ * Familles et modules réellement visibles pour un jeu de permissions.
+ *
+ * Une famille sans module visible est masquée : la barre latérale ne
+ * montre jamais une famille vide.
+ */
+export function visibleNavFamilies(
+  permissions: ReadonlySet<string>,
+): { family: NavFamily; modules: NavModule[] }[] {
+  return NAV_FAMILIES.map((family) => ({
+    family,
+    modules: family.sections
+      .map((key) => NAV_SECTIONS.find((section) => section.key === key))
+      .filter((section): section is (typeof NAV_SECTIONS)[number] => Boolean(section))
+      .map((section) => ({
+        key: section.key,
+        label: section.label,
+        items: getNavItems(section.key, permissions),
+      }))
+      .filter((module) => module.items.length > 0),
+  })).filter((entry) => entry.modules.length > 0);
+}
+
 export const NAV_ITEMS: NavItem[] = [
   // --- A. Pilotage --------------------------------------------------------
   // Chaque entrée pointe vers **une page** : plus de lien vers une ancre

@@ -22,6 +22,11 @@ function loadEnvLocal() {
 }
 loadEnvLocal();
 
+/** Laisse les transitions de couleur se terminer avant d'auditer. */
+async function attendreLesTransitions(page: import("@playwright/test").Page) {
+  await page.waitForTimeout(500);
+}
+
 /**
  * Accessibilité (WCAG 2.1 AA) : contrastes, libellés, hiérarchie de titres,
  * navigation clavier.
@@ -97,10 +102,19 @@ test.describe.serial("accessibilité des pages connectées", () => {
   test("le tableau de bord passe l'audit dans les deux thèmes", async ({ page }) => {
     await login(page, email, password);
 
-    await expectNoViolations(page, "tableau de bord clair");
+    await expectNoViolations(page, "tableau de bord (thème du compte)");
 
-    await page.evaluate(() => document.documentElement.classList.add("dark"));
-    await expectNoViolations(page, "tableau de bord sombre");
+    // La palette est pilotée par `data-theme` : les deux autres thèmes sont
+    // audités explicitement (la classe `dark` ne suffit plus).
+    for (const theme of ["light", "dark"] as const) {
+      await page.evaluate((valeur) => {
+        const racine = document.documentElement;
+        racine.setAttribute("data-theme", valeur);
+        racine.classList.toggle("dark", valeur === "dark" || valeur === "night");
+      }, theme);
+      await attendreLesTransitions(page);
+      await expectNoViolations(page, `tableau de bord ${theme}`);
+    }
   });
 
   test("les pages du pilotage passent l'audit WCAG 2.1 AA", async ({ page }) => {
@@ -160,7 +174,12 @@ test.describe.serial("accessibilité des pages connectées", () => {
 
     // Et dans le thème sombre, où le contraste doit rester lisible.
     await page.goto("/commandes");
-    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await page.evaluate(() => {
+      const racine = document.documentElement;
+      racine.setAttribute("data-theme", "dark");
+      racine.classList.add("dark");
+    });
+    await attendreLesTransitions(page);
     await expectNoViolations(page, "ventes /commandes sombre");
   });
 

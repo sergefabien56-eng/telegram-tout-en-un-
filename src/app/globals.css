@@ -2,16 +2,31 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ---------------------------------------------------------------------------
+   Thèmes
+   ---------------------------------------------------------------------------
+   Trois palettes complètes, pilotées par des variables CSS :
+   - `:root`                → thème clair (historique) ;
+   - `.dark`                → thème sombre (historique) ;
+   - `[data-theme="night"]` → thème bleu nuit / turquoise (nouveau, défaut).
+
+   La classe `dark` reste posée sur <html> pour les quelques règles `dark:`
+   du projet (le logo) : le thème bleu nuit est lui aussi un thème sombre.
+   Le bloc « night » est déclaré **après** `.dark` : à spécificité égale,
+   c'est le dernier déclaré qui s'applique.
+   --------------------------------------------------------------------------- */
+
 /* ---- Thème clair (défaut) -------------------------------------------- */
 :root {
   --night: 16 28 57; /* #101C39 */
   --primary: 23 101 245; /* #1765F5 — fond de bouton */
   --primary-ink: 23 101 245; /* textes et liens */
-  --primary-hover: 18 85 213; /* #1255D5 — survol, blanc lisible */
+  --primary-hover: 18 85 213; /* #1255D5 — survol */
   --primary-50: 238 243 254;
   --primary-100: 220 231 255;
   --primary-600: 18 85 213;
   --primary-700: 14 68 170;
+  --on-primary: 255 255 255; /* texte posé sur un fond principal */
   --surface: 245 247 251; /* #F5F7FB */
   --card: 255 255 255;
   --border: 227 232 242; /* #E3E8F2 */
@@ -20,6 +35,20 @@
   --danger: 185 28 28; /* #B91C1C — lisible sur fond clair (AA) */
   --ink: 15 23 42; /* #0F172A */
   --muted: 91 107 130; /* #5B6B82 — AA sur surface */
+
+  /* Barre latérale — thème clair */
+  --nav-bg: 255 255 255;
+  --nav-surface: 246 248 252;
+  --nav-surface-hover: 236 240 248;
+  --nav-active-bg: 238 243 254;
+  --nav-active-text: 14 68 170;
+  --nav-text: 15 23 42;
+  --nav-muted: 91 107 130;
+  --nav-title: 51 65 85;
+  --nav-marker: 23 101 245;
+  --nav-family-bg: 245 247 251;
+  --nav-family-border: 227 232 242;
+  --nav-separator: 214 222 235;
 }
 
 /* ---- Thème sombre ---------------------------------------------------- */
@@ -32,6 +61,7 @@
   --primary-100: 29 48 88;
   --primary-600: 108 158 255;
   --primary-700: 140 180 255;
+  --on-primary: 255 255 255;
   --surface: 9 14 28;
   --card: 17 25 44;
   --border: 38 50 74;
@@ -40,6 +70,55 @@
   --danger: 248 113 113;
   --ink: 229 235 245;
   --muted: 140 152 172; /* #8C98AC */
+
+  /* Barre latérale — thème sombre */
+  --nav-bg: 17 25 44;
+  --nav-surface: 22 32 54;
+  --nav-surface-hover: 28 40 64;
+  --nav-active-bg: 23 35 62;
+  --nav-active-text: 140 180 255;
+  --nav-text: 229 235 245;
+  --nav-muted: 140 152 172;
+  --nav-title: 201 210 226;
+  --nav-marker: 108 158 255;
+  --nav-family-bg: 22 32 54;
+  --nav-family-border: 38 50 74;
+  --nav-separator: 45 58 84;
+}
+
+/* ---- Thème bleu nuit / turquoise (défaut) ----------------------------- */
+[data-theme="night"] {
+  --night: 226 236 246;
+  --primary: 120 217 233; /* #78D9E9 — accent turquoise */
+  --primary-ink: 120 217 233;
+  --primary-hover: 141 226 239;
+  --primary-50: 18 40 62; /* fond teinté (état actif) */
+  --primary-100: 22 49 74;
+  --primary-600: 112 215 231; /* #70D7E7 — repère actif */
+  --primary-700: 88 199 216;
+  --on-primary: 8 20 34; /* texte sombre sur fond turquoise : 11,4:1 */
+  --surface: 10 19 35; /* #0A1323 — fond principal */
+  --card: 14 25 43; /* #0E192B — fond secondaire */
+  --border: 30 48 72; /* bleu acier */
+  --success: 74 222 128;
+  --warning: 251 191 36;
+  --danger: 248 113 113;
+  --ink: 226 236 246; /* #E2ECF6 — 8,6:1 sur le fond principal */
+  --muted: 151 171 196; /* #97ABC4 — 7,5:1 sur le fond secondaire */
+
+  /* Barre latérale — bleu nuit */
+  --nav-bg: 10 19 35; /* #0A1323 */
+  --nav-surface: 23 42 64; /* #172A40 — surface de module */
+  --nav-surface-hover: 27 51 76; /* #1B334C */
+  --nav-active-bg: 27 51 76; /* #1B334C — module actif */
+  --nav-active-text: 120 217 233; /* #78D9E9 */
+  --nav-text: 226 236 246;
+  --nav-muted: 151 171 196; /* 6,2:1 sur la surface de module */
+  --nav-title: 214 228 242;
+  --nav-marker: 120 217 233; /* #78D9E9 */
+  --nav-family-bg: 20 41 65; /* #142941 — bloc Pilotage */
+  --nav-family-border: 33 58 88;
+  --nav-separator: 33 58 88;
 }
 
 @layer base {

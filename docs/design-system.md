@@ -133,8 +133,12 @@ Le **même** fichier alimente le menu latéral (desktop), le menu compact (mobil
 
 ### 4.2 Menu latéral (Web desktop)
 
-- Largeur 248 px, fond `night`, textes blancs, actif surligné `primary` à 20 % d'opacité.
-- Sections A–H, items filtrés par permission.
+- Largeur 18 rem (mode « rail » : 4,5 rem, icônes seules), fond `nav-bg`, textes `nav-text`,
+  actif surligné `nav-active-bg` / `nav-active-text`.
+- **Quatre familles** visuelles (`01` Pilotage · `02` Commerce · `03` Finances & analyses ·
+  `04` Système), séparées par un filet discret. Elles ne sont **pas** cliquables et n'ajoutent
+  aucun niveau de menu : les huit modules (A–H) restent intacts, filtrés par permission, avec
+  leurs sous-rubriques, leurs chevrons et « Tout ouvrir / Tout fermer ».
 - En bas : sélecteur de boutique + profil.
 
 ### 4.3 Barre supérieure
@@ -159,14 +163,30 @@ Le **même** fichier alimente le menu latéral (desktop), le menu compact (mobil
 - **Bouton retour natif** : `BackButton` affiché hors Accueil.
 - Bascule web ↔ mini : `/version-web` pose `teu_ui=web` ; l'échange `initData` pose `teu_ui=mini`.
 
-### 4.5 Thème clair / sombre (implémenté)
+### 4.5 Trois thèmes (implémenté)
 
-- **Deux jeux de jetons** : variables CSS dans `globals.css` (`:root` clair, `.dark` sombre),
-  consommées par Tailwind via `rgb(var(--…) / <alpha-value>)` (`darkMode: "class"`).
-- **Interrupteur** `ThemeToggle` (icônes Lucide soleil/lune), choix mémorisé dans
-  `localStorage["teu-theme"]`, repli sur `prefers-color-scheme`.
+- **Trois palettes complètes**, pilotées par des variables CSS dans `globals.css` :
+  `:root` (clair), `.dark` (sombre) et `[data-theme="night"]` (bleu nuit / turquoise, **défaut**),
+  consommées par Tailwind via `rgb(var(--…) / <alpha-value>)`. Le bloc « night » est déclaré
+  après `.dark` : à spécificité égale, c'est lui qui l'emporte.
+- Le thème bleu nuit est un **vrai troisième thème** (fond `#0A1323`, surfaces `#0E192B`,
+  `#142941`, `#172A40`, accent turquoise `#78D9E9`), pas une barre latérale sombre imposée aux
+  deux autres modes. La classe `dark` reste posée pour les quelques règles `dark:` du projet
+  (logo), car le bleu nuit est lui aussi un thème sombre.
+- **Choix explicite** : `ThemeToggle` (en-tête) et `ThemePicker` (page `/apparence`) proposent
+  trois cartes radio accessibles. L'ancien choix « système » n'existe plus : il est converti
+  en thème explicite pour ne pas changer l'apparence de ceux qui l'utilisaient.
+- **Préférence par compte** : le choix est enregistré en base (`users.theme`, migration
+  `0020_user_theme`), auditée (`user.theme_changed`) et répliquée dans le cookie `teu_theme`.
+  Il ne concerne que l'utilisateur connecté et le suit sur tous ses appareils.
+- **Copie locale rattachée** : le navigateur conserve `teu-theme` (valeur) et
+  `teu-theme-owner` (compte propriétaire). Une copie locale n'est reprise que si elle est
+  « libre » ou si son propriétaire est le compte courant : sur un navigateur partagé, le thème
+  de l'un n'hérite jamais à l'autre.
 - **Anti-flash** : `ThemeScript` (script inline dans `<head>`) applique le thème **avant** le
-  premier rendu, `<html suppressHydrationWarning>`.
+  premier rendu, `<html suppressHydrationWarning>`. Le serveur rend déjà la palette du compte ;
+  le script applique la **même** règle (préférence du compte prioritaire), jamais une copie
+  locale plus ancienne.
 
 ### 4.6 Implémentation réelle (Lot 6)
 

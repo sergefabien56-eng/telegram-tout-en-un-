@@ -39,7 +39,7 @@ export function SubNav({
                 aria-current={actif ? "page" : undefined}
                 className={`focusable inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${
                   actif
-                    ? "border-primary/40 bg-primary/50 font-medium text-night"
+                    ? "border-primary/40 bg-primary/10 font-medium text-primary-ink"
                     : "border-border bg-card text-night hover:bg-surface"
                 }`}
               >

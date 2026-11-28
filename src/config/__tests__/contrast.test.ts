@@ -21,12 +21,16 @@ function parseTriplet(value: string): [number, number, number] | null {
   return [r, g, b];
 }
 
-function loadTokens(selector: ":root" | ".dark"): Tokens {
+/** Les trois palettes de l'interface. */
+const SELECTORS = [":root", ".dark", '[data-theme="night"]'] as const;
+type Selector = (typeof SELECTORS)[number];
+
+function loadTokens(selector: Selector): Tokens {
   const css = readFileSync(
     fileURLToPath(new URL("../../app/globals.css", import.meta.url)),
     "utf8",
   );
-  const start = css.indexOf(selector === ":root" ? ":root {" : ".dark {");
+  const start = css.indexOf(`${selector} {`);
   expect(start, `${selector} introuvable`).toBeGreaterThan(-1);
   const end = css.indexOf("}", start);
   const block = css.slice(start, end);
@@ -81,9 +85,11 @@ function token(tokens: Tokens, name: string): [number, number, number] {
 }
 
 describe("contrastes des jetons (WCAG AA)", () => {
-  it(" Charge les jetons clairs et sombres", () => {
+  it("charge les jetons des trois palettes", () => {
     expect(loadTokens(":root").card).toEqual([255, 255, 255]);
     expect(loadTokens(".dark").surface).toBeDefined();
+    // Thème bleu nuit / turquoise : le fond principal est #0A1323.
+    expect(loadTokens('[data-theme="night"]').surface).toEqual([10, 19, 35]);
   });
 
   it("texte courant et texte atténué sur carte et surface (clair)", () => {
@@ -105,7 +111,7 @@ describe("contrastes des jetons (WCAG AA)", () => {
   });
 
   it("liens et libellés primaires sur les fonds (clair et sombre)", () => {
-    for (const selector of [":root", ".dark"] as const) {
+    for (const selector of SELECTORS) {
       const t = loadTokens(selector);
       expect(
         ratio(token(t, "primary-ink"), token(t, "surface")),
@@ -121,7 +127,7 @@ describe("contrastes des jetons (WCAG AA)", () => {
   it("élément de navigation actif sur fond teinté (clair et sombre)", () => {
     // `bg-primary-50` + `text-primary-600` : le primaire pur n'atteint que
     // 4,47:1 sur ce fond en clair (AA exigé : 4,5:1).
-    for (const selector of [":root", ".dark"] as const) {
+    for (const selector of SELECTORS) {
       const t = loadTokens(selector);
       expect(
         ratio(token(t, "primary-600"), token(t, "primary-50")),
@@ -130,22 +136,8 @@ describe("contrastes des jetons (WCAG AA)", () => {
     }
   });
 
-  it("texte blanc des boutons sur le primaire (clair et sombre)", () => {
-    for (const selector of [":root", ".dark"] as const) {
-      const t = loadTokens(selector);
-      expect(
-        ratio([255, 255, 255], token(t, "primary")),
-        `blanc sur primary (${selector})`,
-      ).toBeGreaterThanOrEqual(AA);
-      expect(
-        ratio([255, 255, 255], token(t, "primary-hover")),
-        `blanc sur primary-hover (${selector})`,
-      ).toBeGreaterThanOrEqual(AA);
-    }
-  });
-
   it("messages de statut sur fond teinté 10 % (clair et sombre)", () => {
-    for (const selector of [":root", ".dark"] as const) {
+    for (const selector of SELECTORS) {
       const t = loadTokens(selector);
       for (const tone of ["success", "danger"] as const) {
         const tint = mix(token(t, tone), token(t, "card"), 0.1);
@@ -158,13 +150,47 @@ describe("contrastes des jetons (WCAG AA)", () => {
   });
 
   it("pastilles neutres lisibles dans les deux thèmes", () => {
-    for (const selector of [":root", ".dark"] as const) {
+    for (const selector of SELECTORS) {
       const t = loadTokens(selector);
       // .badge-neutral : texte muted sur fond surface
       expect(
         ratio(token(t, "muted"), token(t, "surface")),
         `badge-neutral (${selector})`,
       ).toBeGreaterThanOrEqual(AA);
+    }
+  });
+
+  it("texte des boutons principaux lisible sur le fond principal", () => {
+    // En bleu nuit, le fond est turquoise : le texte est donc sombre
+    // (`on-primary`), et non blanc.
+    for (const selector of SELECTORS) {
+      const t = loadTokens(selector);
+      expect(
+        ratio(token(t, "on-primary"), token(t, "primary")),
+        `on-primary sur primary (${selector})`,
+      ).toBeGreaterThanOrEqual(AA);
+      expect(
+        ratio(token(t, "on-primary"), token(t, "primary-hover")),
+        `on-primary sur primary-hover (${selector})`,
+      ).toBeGreaterThanOrEqual(AA);
+    }
+  });
+
+  it("barre latérale lisible dans les trois palettes", () => {
+    for (const selector of SELECTORS) {
+      const t = loadTokens(selector);
+      const paires: [string, string][] = [
+        ["nav-text", "nav-surface"],
+        ["nav-muted", "nav-surface"],
+        ["nav-active-text", "nav-active-bg"],
+        ["nav-marker", "nav-family-bg"],
+        ["nav-title", "nav-family-bg"],
+      ];
+      for (const [fg, bg] of paires) {
+        expect(ratio(token(t, fg), token(t, bg)), `${fg} sur ${bg} (${selector})`).toBeGreaterThanOrEqual(
+          AA,
+        );
+      }
     }
   });
 });

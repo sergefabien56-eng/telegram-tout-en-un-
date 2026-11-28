@@ -65,7 +65,7 @@ export function ShopSelect({ shops, selected, currentShopId }: Props) {
         </label>
         <button
           type="submit"
-          className="focusable rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover"
+          className="focusable rounded-lg bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hover"
         >
           Filtrer
         </button>

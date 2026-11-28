@@ -145,7 +145,7 @@ export default function SecuritePage() {
               type="button"
               onClick={start}
               disabled={loading}
-              className="focusable rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-60"
+              className="focusable rounded-lg bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:opacity-60"
             >
               {loading ? "Préparation…" : "Activer"}
             </button>
@@ -187,7 +187,7 @@ export default function SecuritePage() {
                 type="button"
                 onClick={confirm}
                 disabled={loading || code.length !== 6}
-                className="focusable w-full rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-60"
+                className="focusable w-full rounded-lg bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:opacity-60"
               >
                 {loading ? "Vérification…" : "Confirmer et activer"}
               </button>

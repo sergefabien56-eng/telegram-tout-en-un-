@@ -118,7 +118,7 @@ export default async function SantePage() {
               <a
                 href="/api/admin/backup"
                 download
-                className="focusable mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-hover"
+                className="focusable mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-hover"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 Télécharger le dump (.sql.gz)

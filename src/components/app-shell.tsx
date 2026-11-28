@@ -16,11 +16,13 @@ import { NotificationsBell } from "@/components/notifications-bell";
 import { OrderAlertsBell } from "@/components/order-alerts-bell";
 import { QuickActions } from "@/components/quick-actions";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ThemeSync } from "@/components/theme-sync";
+import type { ThemeName } from "@/lib/theme";
 import { applySidebarState, readSidebarState, type SidebarState } from "@/lib/sidebar-state";
-import { activeNavItem, NAV_ITEMS, NAV_SECTIONS, type NavItem } from "@/navigation.config";
+import { activeNavItem, NAV_ITEMS, visibleNavFamilies } from "@/navigation.config";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 export type ShellShop = { id: string; name: string; role: string };
 
@@ -30,16 +32,33 @@ type AppShellProps = {
   permissions: string[];
   /** Boutique courante (cookie de sélection) : celle réellement affichée. */
   currentShopId?: string | null;
+  /** Thème enregistré sur le compte (`null` = aucun choix). */
+  theme?: ThemeName | null;
+  /** Identifiant du compte : rattache la copie locale du thème à ce compte. */
+  owner?: string;
   children: React.ReactNode;
 };
 
-function isVisible(item: NavItem, permissions: Set<string>): boolean {
-  return !item.permission || permissions.has(item.permission) || permissions.has("*");
+/** Séparateur discret entre deux grandes familles : deux traits, un point. */
+function FamilySeparator() {
+  return (
+    <div aria-hidden="true" className="my-4 flex items-center gap-2 px-2">
+      <span className="h-px flex-1 bg-nav-separator" />
+      <span className="h-1 w-1 rounded-full bg-nav-separator" />
+      <span className="h-px flex-1 bg-nav-separator" />
+    </div>
+  );
 }
 
-const ALL_SECTIONS = NAV_SECTIONS.map((section) => section.key);
-
-/** Sidebar : sections dépliables + entrées filtrées par permission. */
+/**
+ * Barre latérale — modules regroupés par famille.
+ *
+ * Les huit modules et leurs sous-menus sont **inchangés** : mêmes routes,
+ * mêmes permissions, un menu déroulant par module, même état actif, mêmes
+ * chevrons, même « Tout ouvrir / Tout fermer ». Les familles ne sont que
+ * des **titres visuels** : elles ne sont pas cliquables et n'ajoutent
+ * aucun niveau de menu.
+ */
 function Sidebar({
   permissions,
   open,
@@ -50,6 +69,13 @@ function Sidebar({
   onClose: () => void;
 }) {
   const pathname = usePathname();
+
+  // Familles et modules réellement visibles (permissions comprises).
+  const familles = useMemo(() => visibleNavFamilies(permissions), [permissions]);
+  const modules = useMemo(
+    () => familles.flatMap((entry) => entry.modules.map((module) => module.key)),
+    [familles],
+  );
 
   // La section de la page courante est dépliée au premier affichage. Les
   // sous-rubriques rattachent la page à leur rubrique parente.
@@ -62,15 +88,17 @@ function Sidebar({
     setExpanded((prev) => ({ ...prev, [section]: !prev[section] }));
   }
 
-  /** Ouvre ou ferme toutes les sections d'un coup (bouton unique). */
+  /** Ouvre ou ferme tous les modules visibles d'un coup (bouton unique). */
   function toggleAll() {
-    const allOpen = ALL_SECTIONS.every((key) => expanded[key]);
+    const allOpen = modules.length > 0 && modules.every((key) => expanded[key]);
     if (allOpen) {
       setExpanded({});
       return;
     }
-    setExpanded(Object.fromEntries(ALL_SECTIONS.map((key) => [key, true])));
+    setExpanded(Object.fromEntries(modules.map((key) => [key, true])));
   }
+
+  const tousOuverts = modules.length > 0 && modules.every((key) => expanded[key]);
 
   return (
     <>
@@ -84,12 +112,12 @@ function Sidebar({
       />
 
       <aside
-        className={`teu-sidebar fixed inset-y-0 left-0 z-40 flex flex-col border-r border-border bg-card transition-transform lg:translate-x-0 ${
+        className={`teu-sidebar fixed inset-y-0 left-0 z-40 flex flex-col border-r border-nav-family-border bg-nav-bg transition-transform lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
         aria-label="Navigation principale"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <div className="flex items-center justify-between gap-2 border-b border-nav-family-border px-4 py-3">
           <Link href="/dashboard" className="focusable flex items-center gap-2" onClick={onClose}>
             <Logo className="h-8 w-8" withName={false} />
             <span className="teu-rail-hide text-sm font-semibold text-night">TOUT EN UN</span>
@@ -98,23 +126,21 @@ function Sidebar({
             <button
               type="button"
               onClick={toggleAll}
-              aria-expanded={ALL_SECTIONS.every((key) => expanded[key])}
-              title="Ouvrir ou fermer toutes les sections"
-              className="focusable inline-flex h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted hover:text-ink"
+              aria-expanded={tousOuverts}
+              title="Ouvrir ou fermer tous les modules"
+              className="focusable inline-flex h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-nav-muted hover:text-nav-text"
             >
               <ChevronsDownUp
-                className={`h-4 w-4 ${ALL_SECTIONS.every((key) => expanded[key]) ? "" : "rotate-180"}`}
+                className={`h-4 w-4 ${tousOuverts ? "" : "rotate-180"}`}
                 aria-hidden="true"
               />
-              <span className="teu-rail-hide">
-                {ALL_SECTIONS.every((key) => expanded[key]) ? "Tout fermer" : "Tout ouvrir"}
-              </span>
+              <span className="teu-rail-hide">{tousOuverts ? "Tout fermer" : "Tout ouvrir"}</span>
             </button>
             <button
               type="button"
               onClick={onClose}
               aria-label="Fermer le menu"
-              className="focusable inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:text-ink lg:hidden"
+              className="focusable inline-flex h-9 w-9 items-center justify-center rounded-lg text-nav-muted hover:text-nav-text lg:hidden"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -122,80 +148,134 @@ function Sidebar({
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4">
-          <ul className="space-y-4">
-            {NAV_SECTIONS.map((section) => {
-              const items = NAV_ITEMS.filter(
-                (item) => item.section === section.key && isVisible(item, permissions),
-              );
-              if (items.length === 0) return null;
-              const isOpen = Boolean(expanded[section.key]);
-              const sectionActive = items.some((item) => activeNavItem(items, pathname) === item);
-              return (
-                <li key={section.key}>
-                  <button
-                    type="button"
-                    onClick={() => toggle(section.key)}
-                    aria-expanded={isOpen}
-                    className="focusable flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted hover:text-night"
-                  >
-                    <span className="teu-rail-hide">{section.label}</span>
-                    <ChevronDown
-                      className={`teu-rail-hide h-4 w-4 transition-transform ${isOpen ? "rotate-180" : ""}`}
-                      aria-hidden="true"
-                    />
-                  </button>
+          <ul className="space-y-1">
+            {familles.map(({ family, modules: familyModules }, index) => (
+              <li key={family.key}>
+                {index > 0 ? <FamilySeparator /> : null}
 
-                  {isOpen ? (
-                    <ul className="mt-1 space-y-0.5">
-                      {items.map((item) => {
-                        const Icon = navIcon(item.icon);
-                        const active = activeNavItem(items, pathname) === item;
-                        return (
-                          <li key={item.key}>
-                            {item.soon ? (
-                              <span
-                                className="teu-rail-center flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-muted"
-                                title={`${item.label} · bientôt`}
-                                aria-label={`${item.label} · bientôt`}
-                              >
-                                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                <span className="flex-1">{item.label}</span>
-                                <span className="badge badge-neutral">Bientôt</span>
-                              </span>
-                            ) : (
-                              <Link
-                                href={item.href}
-                                onClick={onClose}
-                                title={item.label}
-                                aria-current={active ? "page" : undefined}
-                                className={`teu-rail-center focusable flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${
-                                  active
-                                    ? "bg-primary-50 font-medium text-primary-600"
-                                    : "text-night hover:bg-surface"
-                                }`}
-                              >
-                                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                <span>{item.label}</span>
-                              </Link>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : sectionActive ? (
-                    <p className="mt-1 border-l-2 border-primary-ink pl-3 text-xs text-muted">
-                      {items.find((item) => item.href === pathname)?.label}
+                <div
+                  className={
+                    family.key === "pilotage"
+                      ? "rounded-xl border border-nav-family-border bg-nav-family-bg p-2"
+                      : ""
+                  }
+                >
+                  {/* Titre de famille : purement visuel, jamais cliquable. */}
+                  <div className="px-2 pb-1 pt-1.5">
+                    <div className="flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="text-[10px] font-semibold tabular-nums tracking-[0.18em] text-nav-marker"
+                      >
+                        {family.number}
+                      </span>
+                      <span aria-hidden="true" className="h-px w-3 bg-nav-marker/60" />
+                      <h2 className="teu-rail-hide text-[11px] font-semibold uppercase tracking-[0.16em] text-nav-title">
+                        {family.label}
+                      </h2>
+                    </div>
+                    <p className="teu-rail-hide mt-1 pl-6 text-[11px] leading-tight text-nav-muted">
+                      {family.subtitle}
                     </p>
-                  ) : null}
-                </li>
-              );
-            })}
+                    {family.signature ? (
+                      <p className="teu-rail-hide mt-1.5 hidden pl-6 text-[10px] uppercase tracking-[0.2em] text-nav-marker lg:block">
+                        {family.signature}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <ul className="mt-1 space-y-1">
+                    {familyModules.map((module) => {
+                      const isOpen = Boolean(expanded[module.key]);
+                      const moduleActive = module.items.some(
+                        (item) => activeNavItem(module.items, pathname) === item,
+                      );
+                      return (
+                        <li key={module.key}>
+                          <button
+                            type="button"
+                            onClick={() => toggle(module.key)}
+                            aria-expanded={isOpen}
+                            aria-controls={`module-${module.key}`}
+                            title={module.label}
+                            className="focusable flex w-full items-center gap-2 rounded-lg bg-nav-surface px-2.5 py-2 text-sm font-medium text-nav-text transition-colors hover:bg-nav-surface-hover"
+                          >
+                            <span className="teu-rail-hide min-w-0 flex-1 truncate text-left">
+                              {module.label}
+                            </span>
+                            <ChevronDown
+                              className={`h-4 w-4 shrink-0 text-nav-muted transition-transform ${
+                                isOpen ? "rotate-180" : ""
+                              }`}
+                              aria-hidden="true"
+                            />
+                          </button>
+
+                          {isOpen ? (
+                            <ul
+                              id={`module-${module.key}`}
+                              className="mt-1 space-y-0.5 border-l border-nav-separator pl-1.5"
+                            >
+                              {module.items.map((item) => {
+                                const Icon = navIcon(item.icon);
+                                const active = activeNavItem(module.items, pathname) === item;
+                                return (
+                                  <li key={item.key}>
+                                    {item.soon ? (
+                                      <span
+                                        className="teu-rail-center flex items-center gap-2 rounded-md border-l-2 border-transparent py-1 pl-2 pr-1.5 text-[13px] text-nav-muted"
+                                        title={`${item.label} · bientôt`}
+                                        aria-label={`${item.label} · bientôt`}
+                                      >
+                                        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                                        <span className="badge badge-neutral shrink-0 text-[10px]">
+                                          Bientôt
+                                        </span>
+                                      </span>
+                                    ) : (
+                                      <Link
+                                        href={item.href}
+                                        onClick={onClose}
+                                        title={item.label}
+                                        aria-current={active ? "page" : undefined}
+                                        className={`teu-rail-center focusable flex items-center gap-2 rounded-md border-l-2 py-1 pl-2 pr-1.5 text-[13px] transition-colors ${
+                                          active
+                                            ? "border-l-nav-marker bg-nav-active-bg font-medium text-nav-active-text"
+                                            : "border-l-transparent text-nav-text hover:bg-nav-surface-hover"
+                                        }`}
+                                      >
+                                        <Icon
+                                          className={`h-3.5 w-3.5 shrink-0 ${
+                                            active ? "text-nav-marker" : "text-nav-muted"
+                                          }`}
+                                          aria-hidden="true"
+                                        />
+                                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                                      </Link>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          ) : moduleActive ? (
+                            <p className="mt-1 border-l-2 border-l-nav-marker pl-3 text-xs text-nav-muted">
+                              {module.items.find((item) => item.href === pathname)?.label}
+                            </p>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </li>
+            ))}
           </ul>
         </nav>
 
-        <div className="border-t border-border px-4 py-3">
-          <p className="teu-rail-hide text-xs text-muted">Plan gratuit · 0 FCFA</p>
-          <p className="teu-rail-hide mt-0.5 text-xs text-muted">
+        <div className="border-t border-nav-family-border px-4 py-3">
+          <p className="teu-rail-hide text-xs text-nav-muted">Plan gratuit · 0 FCFA</p>
+          <p className="teu-rail-hide mt-0.5 text-xs text-nav-muted">
             Données hébergées en Côte d&apos;Ivoire.
           </p>
         </div>
@@ -204,7 +284,15 @@ function Sidebar({
   );
 }
 
-export function AppShell({ user, shops, permissions, currentShopId, children }: AppShellProps) {
+export function AppShell({
+  user,
+  shops,
+  permissions,
+  currentShopId,
+  theme = null,
+  owner = "",
+  children,
+}: AppShellProps) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebar, setSidebar] = useState<SidebarState>("open");
@@ -265,6 +353,9 @@ export function AppShell({ user, shops, permissions, currentShopId, children }: 
 
   return (
     <div className="min-h-screen bg-surface">
+      {/* Le thème du compte fait foi : il est appliqué dès que la page est
+          montée (le script inline a déjà évité le « flash »). */}
+      <ThemeSync theme={theme} owner={owner} />
       <Sidebar permissions={permissionSet} open={menuOpen} onClose={() => setMenuOpen(false)} />
 
       <div className="teu-main">
@@ -323,7 +414,7 @@ export function AppShell({ user, shops, permissions, currentShopId, children }: 
               uniquement : rien n'est envoyé en dehors de l'application. */}
           <OrderAlertsBell />
 
-          <ThemeToggle />
+          <ThemeToggle owner={owner} />
 
           {/* Menu utilisateur */}
           <div className="relative" ref={userMenuRef}>

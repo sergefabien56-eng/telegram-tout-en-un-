@@ -141,7 +141,7 @@ export function ShopCreateForm({
         <button
           type="submit"
           disabled={loading}
-          className="focusable flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-60"
+          className="focusable flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:opacity-60"
         >
           {loading ? "Création…" : "Créer la boutique"}
         </button>
