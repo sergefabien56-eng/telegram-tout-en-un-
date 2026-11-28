@@ -806,3 +806,14 @@ entrées directes sont désormais regroupées dans une liste (`app-shell.tsx`,
 
 `captures/catalogue-{night,light,dark}-{produits,categories,prix,stocks,mouvements,entrepots,inventaires}.png` ·
 `captures/mini-catalogue-rubriques.png`.
+
+### Contrôles effectués sur la production déployée
+
+| Contrôle | Attendu | Constaté |
+| --- | --- | --- |
+| `/api/health` | commit `cddd5b0`, migrations `ok` | **conforme** (`migrations.ok: true`) |
+| Les sept vues du catalogue | 200 avec leur titre | **7/7** : `/produits`, `/categories`, `/prix`, `/stocks`, `/mouvements`, `/entrepots`, `/inventaires` |
+| Les deux rubriques dans la barre latérale rendue | visibles | **« Produits & catalogue »** et **« Gestion du stock »** |
+| Pages protégées sans session | 307 vers `/login` | **conforme** (les sept) |
+
+Contrôle reproductible : `node scripts/verif-catalogue-production.mjs`.
