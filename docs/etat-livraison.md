@@ -818,14 +818,20 @@ thème sombre : le motif ARIA « tabs » y passe sans violation.
 
 ### Contrôles effectués sur la production déployée
 
+Déploiement du commit **`3f75aa3`** (22/11/2026), contrôlé après mise en ligne :
+
 | Contrôle | Attendu | Constaté |
 | --- | --- | --- |
-| `/api/health` | commit déployé, migrations `ok` | **conforme** (`migrations.ok: true`) |
+| `/api/health` | commit déployé, migrations `ok` | **conforme** (`commit: 3f75aa3…`, `migrations.ok: true`) |
 | Les sept vues du catalogue | 200 avec leur titre | **7/7** : `/produits`, `/categories`, `/prix`, `/stocks`, `/mouvements`, `/entrepots`, `/inventaires` |
 | Les deux rubriques dans la barre latérale rendue | visibles, sans clic | **« Produits & catalogue »** et **« Gestion du stock »** |
+| Le module dans la barre latérale | un titre, pas un menu déroulant | **conforme** (lien visible, aucun bouton déroulant) |
 | Aucune vue à plat dans la barre latérale | 0 lien | **0/7** |
-| Les sept vues en onglets dans les pages | une barre d'onglets par rubrique | **7/7** |
+| Les sept vues en onglets dans les pages | une barre d'onglets par rubrique | **7/7** (4 onglets puis 3 onglets, onglet actif correct) |
 | Pages protégées sans session | 307 vers `/login` | **conforme** (les sept) |
+
+Captures de production : `captures/prod-catalogue-structure.png` (tableau de bord),
+`captures/prod-catalogue-onglets-produits.png`, `captures/prod-catalogue-onglets-mouvements.png`.
 
 Contrôle reproductible : `node scripts/verif-catalogue-production.mjs`.
 
