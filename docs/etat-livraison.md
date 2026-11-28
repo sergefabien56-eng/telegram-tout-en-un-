@@ -817,3 +817,35 @@ entrées directes sont désormais regroupées dans une liste (`app-shell.tsx`,
 | Pages protégées sans session | 307 vers `/login` | **conforme** (les sept) |
 
 Contrôle reproductible : `node scripts/verif-catalogue-production.mjs`.
+
+### Correctif de découvrabilité — les rubriques annoncées même module replié (22/11/2026)
+
+**Constat utilisateur** : « la restructuration a-t-elle été faite ? je ne la vois pas ».
+
+**Diagnostic** (mesuré sur la production, commit `5cdbdd6`) : la restructuration **était**
+en ligne et fonctionnelle — les deux rubriques et les sept vues étaient présentes. Mais le
+module « Catalogue et stocks » est **replié par défaut** sur toute page qui n'appartient
+pas au module (le tableau de bord, par exemple). Un module replié n'affichait **rien** :
+la structure « deux rubriques » restait invisible, et rien n'indiquait qu'il fallait
+cliquer pour la révéler. C'était un défaut de découvrabilité, pas un défaut de
+déploiement.
+
+**Correctif** (`src/components/nav-rubric-preview.tsx`) : quand un module qui porte des
+rubriques est replié, ses rubriques sont **annoncées** sous son titre. Un clic sur
+l'aperçu ouvre le module et déplie la rubrique choisie — le chemin vers un écran reste
+unique, l'aperçu ne duplique aucun lien.
+
+| Shell | Avant (module replié) | Après |
+| --- | --- | --- |
+| Barre latérale web | rien | « Produits & catalogue », « Gestion du stock » |
+| Tiroir Mini App | rien | « Produits & catalogue », « Gestion du stock » |
+
+Contrastes vérifiés dans les **trois** palettes (`nav-muted` et `nav-active-text` sur
+`nav-bg`, seuil AA) par `src/config/__tests__/contrast.test.ts`.
+
+**Tests ajoutés** : `e2e/catalogue-navigation.spec.ts` — « les deux rubriques sont
+annoncées même quand le module est replié » (présence de l'aperçu sur `/dashboard`,
+puis ouverture effective des trois vues de « Gestion du stock » en un clic).
+
+Résultats après correctif : **441 tests unitaires** (61 fichiers), **104 tests E2E**,
+TypeScript, ESLint et build verts.

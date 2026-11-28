@@ -193,4 +193,20 @@ describe("contrastes des jetons (WCAG AA)", () => {
       }
     }
   });
+
+  it("aperçu des rubriques lisible sur le fond de la barre latérale", () => {
+    // L'aperçu des rubriques d'un module replié est posé sur le fond de la
+    // barre latérale (`nav-bg`), pas sur la surface d'un module.
+    for (const selector of SELECTORS) {
+      const t = loadTokens(selector);
+      expect(
+        ratio(token(t, "nav-muted"), token(t, "nav-bg")),
+        `nav-muted sur nav-bg (${selector})`,
+      ).toBeGreaterThanOrEqual(AA);
+      expect(
+        ratio(token(t, "nav-active-text"), token(t, "nav-bg")),
+        `nav-active-text sur nav-bg (${selector})`,
+      ).toBeGreaterThanOrEqual(AA);
+    }
+  });
 });

@@ -98,6 +98,35 @@ test.describe("Catalogue & stocks — rubriques", () => {
     }
   });
 
+  test("les deux rubriques sont annoncées même quand le module est replié", async ({ page }) => {
+    await preparer(page, "catalogue-apercu");
+
+    // Sur une page hors du module (le tableau de bord), le module est
+    // replié : les deux rubriques doivent tout de même être annoncées,
+    // sinon la nouvelle structure est invisible.
+    await gotoSafely(page, "/dashboard");
+    await page.waitForLoadState("networkidle");
+
+    const aside = page.locator("aside[aria-label='Navigation principale']");
+    const module = aside.getByRole("button", { name: "Catalogue et stocks" });
+    expect(await module.getAttribute("aria-expanded")).toBe("false");
+
+    // L'aperçu annonce les deux rubriques.
+    const apercu = aside.locator("ul").filter({ hasText: "Produits & catalogue" }).first();
+    await expect(apercu.getByText("Produits & catalogue", { exact: true })).toBeVisible();
+    await expect(apercu.getByText("Gestion du stock", { exact: true })).toBeVisible();
+
+    // Un clic sur l'aperçu ouvre le module et déplie la rubrique : le chemin
+    // vers une vue reste unique.
+    await apercu.getByRole("button", { name: "Gestion du stock" }).click();
+    await expect(module).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      aside.getByRole("link", { name: "Mouvements", exact: true }),
+    ).toBeVisible();
+    await expect(aside.getByRole("link", { name: "Entrepôts", exact: true })).toBeVisible();
+    await expect(aside.getByRole("link", { name: "Inventaires", exact: true })).toBeVisible();
+  });
+
   test("chaque vue de « Produits & catalogue » affiche son propre contenu", async ({ page }) => {
     await preparer(page, "catalogue-vues");
 

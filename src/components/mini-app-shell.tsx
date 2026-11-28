@@ -14,6 +14,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Logo } from "@/components/logo";
 import { navIcon } from "@/components/nav-icons";
+import { NavRubricPreview } from "@/components/nav-rubric-preview";
 import { Modal } from "@/components/modal";
 import { OrderAlertsBell } from "@/components/order-alerts-bell";
 import {
@@ -139,6 +140,15 @@ export function MiniAppShell({
 
   function toggleRubric(key: string) {
     setOpenRubrics((previous) => ({ ...previous, [key]: !previous[key] }));
+  }
+
+  /**
+   * Ouvre un module et déplie la rubrique demandée : c'est le chemin court
+   * vers une vue depuis l'aperçu d'un module replié.
+   */
+  function ouvrirRubrique(moduleKey: string, rubricKey: string) {
+    setOpenModules((previous) => ({ ...previous, [moduleKey]: true }));
+    setOpenRubrics((previous) => ({ ...previous, [`${moduleKey}:${rubricKey}`]: true }));
   }
 
   /** Tout ouvrir / tout fermer : un seul geste pour tout le menu. */
@@ -392,6 +402,15 @@ export function MiniAppShell({
                               </ul>
                             ) : null}
                           </div>
+                        ) : module.rubrics.length > 0 ? (
+                          /* Module replié : on annonce ses rubriques, sinon
+                             la structure « deux rubriques » resterait
+                             invisible. */
+                          <NavRubricPreview
+                            rubrics={module.rubrics}
+                            pathname={pathname}
+                            onSelect={(rubricKey) => ouvrirRubrique(module.key, rubricKey)}
+                          />
                         ) : null}
                       </div>
                     );

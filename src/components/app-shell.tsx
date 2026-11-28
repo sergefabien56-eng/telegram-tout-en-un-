@@ -25,6 +25,7 @@ import {
   visibleNavFamilies,
   type NavItem,
 } from "@/navigation.config";
+import { NavRubricPreview } from "@/components/nav-rubric-preview";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -125,6 +126,15 @@ function Sidebar({
 
   function toggleRubric(key: string) {
     setExpandedRubrics((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
+
+  /**
+   * Ouvre un module et déplie la rubrique demandée : c'est le chemin court
+   * vers une vue depuis l'aperçu d'un module replié.
+   */
+  function ouvrirRubrique(moduleKey: string, rubricKey: string) {
+    setExpanded((prev) => ({ ...prev, [moduleKey]: true }));
+    setExpandedRubrics((prev) => ({ ...prev, [`${moduleKey}:${rubricKey}`]: true }));
   }
 
   /** Ouvre ou ferme tous les modules visibles d'un coup (bouton unique). */
@@ -305,6 +315,7 @@ function Sidebar({
                               id={`module-${module.key}`}
                               className="mt-1 space-y-0.5 border-l border-nav-separator pl-1.5"
                             >
+                              {/* Les rubriques du module : annoncées même repliées. */}
                               {/* Rubriques : chacune porte un menu déroulant de vues. */}
                               {module.rubrics.map((rubric) => {
                                 const rubricKey = `${module.key}:${rubric.key}`;
@@ -363,6 +374,15 @@ function Sidebar({
                                 </ul>
                               ) : null}
                             </div>
+                          ) : module.rubrics.length > 0 ? (
+                            /* Module replié : on annonce ses rubriques, sinon
+                               la structure « deux rubriques » resterait
+                               invisible. */
+                            <NavRubricPreview
+                              rubrics={module.rubrics}
+                              pathname={pathname}
+                              onSelect={(rubricKey) => ouvrirRubrique(module.key, rubricKey)}
+                            />
                           ) : moduleActive ? (
                             <p className="mt-1 border-l-2 border-l-nav-marker pl-3 text-xs text-nav-muted">
                               {module.items.find((item) => item.href === pathname)?.label}
