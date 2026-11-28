@@ -79,8 +79,6 @@ test.describe.serial("Mini App — menu", () => {
       "Toutes les boutiques",
       "Ajouter une boutique Jumia",
       "Ajouter un produit",
-      "Produits",
-      "Stocks",
       "Vue financière",
       "Tous les rapports",
       "Assistante MIMI",
@@ -93,10 +91,17 @@ test.describe.serial("Mini App — menu", () => {
       });
     }
 
-    // Les vues de « Gestion du stock » sont désormais des écrans réels.
-    await expect(dialog.getByRole("link", { name: "Mouvements", exact: true })).toBeVisible();
-    await expect(dialog.getByRole("link", { name: "Entrepôts", exact: true })).toBeVisible();
-    await expect(dialog.getByRole("link", { name: "Inventaires", exact: true })).toBeVisible();
+    // Le module « Catalogue et stocks » ne montre que ses deux rubriques :
+    // les sept vues sont retrouvées dans les pages, en onglets.
+    await expect(
+      dialog.getByRole("link", { name: "Produits & catalogue", exact: true }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("link", { name: "Gestion du stock", exact: true }),
+    ).toBeVisible();
+    for (const vue of ["Produits", "Stocks", "Mouvements", "Entrepôts", "Inventaires"]) {
+      await expect(dialog.getByRole("link", { name: vue, exact: true })).toHaveCount(0);
+    }
 
     // Une rubrique non développée : texte + badge, mais aucun lien.
     await expect(dialog.getByRole("link", { name: "Réseaux sociaux" })).toHaveCount(0);

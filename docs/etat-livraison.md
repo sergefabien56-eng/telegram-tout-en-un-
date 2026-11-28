@@ -718,40 +718,44 @@ l'adresse capitalisée (`Sergefabien56-Eng`) passe et reçoit un simple avis
 
 ---
 
-## Catalogue & stocks : deux rubriques, sept vues distinctes — 22/11/2026 (revu le 22/11/2026)
+## Catalogue & stocks : deux rubriques, sept vues en onglets — 22/11/2026
 
 ### Ce qui a changé
 
 Le module **« Catalogue et stocks »** (section D) n'affiche plus sept entrées à plat : il
-affiche **deux rubriques**, chacune avec un menu déroulant de ses vues.
+affiche **deux rubriques**, et **rien d'autre**. Les sept vues sont retrouvées **à
+l'intérieur des pages**, sous forme d'**onglets** — il n'y a **pas** de troisième niveau de
+menu déroulant.
 
-| Rubrique | Vues | Routes | Permission |
+| Rubrique | Onglets | Routes | Permission |
 | --- | --- | --- | --- |
 | **Produits & catalogue** | Produits, Catégories, Prix, Stocks | `/produits`, `/categories`, `/prix`, `/stocks` | `products:read` (×3), `inventory:read` (Stocks) |
 | **Gestion du stock** | Mouvements, Entrepôts, Inventaires | `/mouvements`, `/entrepots`, `/inventaires` | `inventory:read` |
+
+Dans la barre latérale (web) comme dans le tiroir (Mini App), le module **« Catalogue et
+stocks »** est un **titre** — pas un menu déroulant — et ses deux rubriques sont
+**toujours visibles** : la structure ne dépend d'aucune ouverture préalable. Une rubrique
+mène à la page d'accueil de sa rubrique et reste active sur toutes ses pages.
 
 **Correspondance ancien accès → nouvelle destination** (rien n'est perdu) :
 
 | Ancien accès | Nouvelle destination |
 | --- | --- |
-| Produits | Produits & catalogue → Produits (`/produits`) |
-| Catégories | Produits & catalogue → Catégories (`/categories`) |
-| Prix | Produits & catalogue → Prix (`/prix`) |
-| Stocks | Produits & catalogue → Stocks (`/stocks`) |
-| Mouvements (bientôt) | Gestion du stock → Mouvements (`/mouvements`) |
-| Entrepôts (bientôt) | Gestion du stock → Entrepôts (`/entrepots`) |
-| Inventaires (bientôt) | Gestion du stock → Inventaires (`/inventaires`) |
-
-Les trois dernières entrées n'étaient que des mentions « À venir » : elles sont devenues
-des **écrans réels**, avec leur propre page, leur propre contenu et leur permission
-`inventory:read` — pas de contenu générique partagé.
+| Produits | Produits & catalogue → onglet Produits (`/produits`) |
+| Catégories | Produits & catalogue → onglet Catégories (`/categories`) |
+| Prix | Produits & catalogue → onglet Prix (`/prix`) |
+| Stocks | Produits & catalogue → onglet Stocks (`/stocks`) |
+| Mouvements | Gestion du stock → onglet Mouvements (`/mouvements`) |
+| Entrepôts | Gestion du stock → onglet Entrepôts (`/entrepots`) |
+| Inventaires | Gestion du stock → onglet Inventaires (`/inventaires`) |
 
 ### Ce qui n'a pas changé
 
 - **Routes** : les sept adresses sont inchangées.
 - **Permissions** : `products:read` pour Produits, Catégories et Prix ; `inventory:read`
   pour Stocks, Mouvements, Entrepôts et Inventaires. Le contrôle reste **côté serveur**
-  (les pages renvoient un refus explicite si la permission manque).
+  (les pages renvoient un refus explicite si la permission manque) ; les onglets non
+  autorisés ne sont jamais proposés.
 - **Données** : aucune table, aucune API distante et aucun flux n'ont été ajoutés. Les
   trois vues de « Gestion du stock » lisent **les mêmes faits** que l'écran Stocks :
   `productVariants.stockGlobal` et `stockUpdatedAt`, mis à jour par `GET /catalog/stock`.
@@ -760,6 +764,16 @@ des **écrans réels**, avec leur propre page, leur propre contenu et leur permi
   parcours n'a été créé.
 - **Actions** : l'export CSV des stocks (`/api/shops/[id]/stocks/export`, permission
   `inventory:read`, audit) est inchangé.
+
+### La barre d'onglets
+
+Chaque page du module affiche, sous son titre, la barre d'onglets de sa rubrique :
+
+- motif ARIA « tabs » : `role="tablist"`, `role="tab"`, `aria-selected`, `role="tabpanel"` ;
+- l'onglet courant porte `aria-selected="true"` et `aria-current="page"` ;
+- au clavier, `←` et `→` parcourent les onglets, `Début` / `Fin` vont aux extrémités,
+  `Entrée` ouvre l'onglet — et le focus lui revient après le changement de page ;
+- les onglets sont rendus **côté serveur** : le filtrage par permission est déjà fait.
 
 ### Ce que chaque écran dit, et ce qu'il ne dit pas
 
@@ -778,29 +792,24 @@ plateforme.
 
 | Suite | Commande | Résultat |
 | --- | --- | --- |
-| Unitaires + intégration | `npm test` | **440 réussis / 7 ignorés** (61 fichiers) |
-| Navigation (nouveau) | `npx vitest run src/lib/__tests__/navigation-catalogue.test.ts` | **8 réussis** |
-| End-to-end (suite entière) | `npx playwright test` | **103 réussis / 0 échec** |
-| End-to-end (nouveau) | `npx playwright test e2e/catalogue-navigation.spec.ts` | **7 réussis** |
+| Unitaires + intégration | `npm test` | **445 réussis / 7 ignorés** (64 fichiers) |
+| Navigation (nouveau) | `npx vitest run src/lib/__tests__/navigation-catalogue.test.ts` | **12 réussis** |
+| End-to-end (suite entière) | `npx playwright test` | **106 réussis / 0 échec** |
+| End-to-end (catalogue) | `npx playwright test e2e/catalogue-navigation.spec.ts` | **10 réussis** |
 | Accessibilité (7 vues) | `npx playwright test e2e/accessibilite.spec.ts` | **11 réussis** |
-| Statique | `npx tsc --noEmit` · `npx eslint .` | verts |
+| Statique | `npx tsc --noEmit` · `npx eslint src` | verts |
 | Build | `npm run build` | vert |
 
-`e2e/catalogue-navigation.spec.ts` vérifie : la structure exacte de la sidebar (deux
-rubriques, sept vues), le **contenu propre** de chacune des sept vues, la distinction
+`e2e/catalogue-navigation.spec.ts` vérifie : la structure exacte de la barre latérale (deux
+rubriques **liens**, aucune vue à plat), le passage d'une rubrique à l'autre, la présence
+des sept vues **en onglets** dans les pages (avec l'onglet actif), la **navigation au
+clavier** entre onglets, le **contenu propre** de chacune des sept vues, la distinction
 Jumia / saisie locale sur les prix, l'absence de faux zéro sur les stocks, la structure
 identique dans la Mini App, et la lisibilité dans les **trois thèmes** (`night`, `light`,
 `dark`).
 
 `e2e/accessibilite.spec.ts` audite les sept vues en WCAG 2.1 AA, y compris `/stocks` en
-thème sombre.
-
-### Défaut trouvé et corrigé au passage
-
-Les vues directes d'un module étaient rendues dans une `<div>` : les `<li>` n'avaient plus
-de parent `<ul>`, ce que l'audit axe signalait comme une violation « listitem ». Les
-entrées directes sont désormais regroupées dans une liste (`app-shell.tsx`,
-`mini-app-shell.tsx`).
+thème sombre : le motif ARIA « tabs » y passe sans violation.
 
 ### Captures
 
@@ -811,41 +820,19 @@ entrées directes sont désormais regroupées dans une liste (`app-shell.tsx`,
 
 | Contrôle | Attendu | Constaté |
 | --- | --- | --- |
-| `/api/health` | commit `cddd5b0`, migrations `ok` | **conforme** (`migrations.ok: true`) |
+| `/api/health` | commit déployé, migrations `ok` | **conforme** (`migrations.ok: true`) |
 | Les sept vues du catalogue | 200 avec leur titre | **7/7** : `/produits`, `/categories`, `/prix`, `/stocks`, `/mouvements`, `/entrepots`, `/inventaires` |
-| Les deux rubriques dans la barre latérale rendue | visibles | **« Produits & catalogue »** et **« Gestion du stock »** |
+| Les deux rubriques dans la barre latérale rendue | visibles, sans clic | **« Produits & catalogue »** et **« Gestion du stock »** |
+| Aucune vue à plat dans la barre latérale | 0 lien | **0/7** |
+| Les sept vues en onglets dans les pages | une barre d'onglets par rubrique | **7/7** |
 | Pages protégées sans session | 307 vers `/login` | **conforme** (les sept) |
 
 Contrôle reproductible : `node scripts/verif-catalogue-production.mjs`.
 
-### Correctif de découvrabilité — les rubriques annoncées même module replié (22/11/2026)
+### Précision sur la solution intermédiaire écartée
 
-**Constat utilisateur** : « la restructuration a-t-elle été faite ? je ne la vois pas ».
-
-**Diagnostic** (mesuré sur la production, commit `5cdbdd6`) : la restructuration **était**
-en ligne et fonctionnelle — les deux rubriques et les sept vues étaient présentes. Mais le
-module « Catalogue et stocks » est **replié par défaut** sur toute page qui n'appartient
-pas au module (le tableau de bord, par exemple). Un module replié n'affichait **rien** :
-la structure « deux rubriques » restait invisible, et rien n'indiquait qu'il fallait
-cliquer pour la révéler. C'était un défaut de découvrabilité, pas un défaut de
-déploiement.
-
-**Correctif** (`src/components/nav-rubric-preview.tsx`) : quand un module qui porte des
-rubriques est replié, ses rubriques sont **annoncées** sous son titre. Un clic sur
-l'aperçu ouvre le module et déplie la rubrique choisie — le chemin vers un écran reste
-unique, l'aperçu ne duplique aucun lien.
-
-| Shell | Avant (module replié) | Après |
-| --- | --- | --- |
-| Barre latérale web | rien | « Produits & catalogue », « Gestion du stock » |
-| Tiroir Mini App | rien | « Produits & catalogue », « Gestion du stock » |
-
-Contrastes vérifiés dans les **trois** palettes (`nav-muted` et `nav-active-text` sur
-`nav-bg`, seuil AA) par `src/config/__tests__/contrast.test.ts`.
-
-**Tests ajoutés** : `e2e/catalogue-navigation.spec.ts` — « les deux rubriques sont
-annoncées même quand le module est replié » (présence de l'aperçu sur `/dashboard`,
-puis ouverture effective des trois vues de « Gestion du stock » en un clic).
-
-Résultats après correctif : **441 tests unitaires** (61 fichiers), **104 tests E2E**,
-TypeScript, ESLint et build verts.
+Une version intermédiaire annonçait les rubriques sous un module replié (un « aperçu » de
+rubriques). Elle a été **écartée** : elle conservait une logique de sous-menu, alors que
+la demande porte sur des **onglets** et **deux rubriques** seulement. L'aperçu a été
+supprimé (`src/components/nav-rubric-preview.tsx`) ; les rubriques sont désormais des
+**liens** et le module un simple **titre**.

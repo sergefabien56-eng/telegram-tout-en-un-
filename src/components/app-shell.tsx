@@ -21,11 +21,12 @@ import type { ThemeName } from "@/lib/theme";
 import { applySidebarState, readSidebarState, type SidebarState } from "@/lib/sidebar-state";
 import {
   activeNavItem,
+  activeNavRubric,
+  isRubricOnlyModule,
   NAV_ITEMS,
   visibleNavFamilies,
   type NavItem,
 } from "@/navigation.config";
-import { NavRubricPreview } from "@/components/nav-rubric-preview";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -59,15 +60,17 @@ function FamilySeparator() {
 /**
  * Barre latérale — modules regroupés par famille.
  *
- * Les huit modules et leurs sous-menus sont **inchangés** : mêmes routes,
- * mêmes permissions, un menu déroulant par module, même état actif, mêmes
- * chevrons, même « Tout ouvrir / Tout fermer ». Les familles ne sont que
- * des **titres visuels** : elles ne sont pas cliquables et n'ajoutent
- * aucun niveau de menu.
+ * Les huit modules sont **inchangés** : mêmes routes, mêmes permissions, un
+ * menu déroulant par module, même état actif, mêmes chevrons, même
+ * « Tout ouvrir / Tout fermer ». Les familles ne sont que des **titres
+ * visuels** : elles ne sont pas cliquables et n'ajoutent aucun niveau de
+ * menu.
  *
- * Un module peut en outre regrouper ses vues sous des **rubriques**
- * (« Produits & catalogue », « Gestion du stock ») : la rubrique porte un
- * menu déroulant de vues, et chaque vue garde sa propre page.
+ * Un module peut regrouper ses vues sous des **rubriques** (« Produits &
+ * catalogue », « Gestion du stock ») : dans ce cas, le module est un titre
+ * et ses rubriques sont **toujours visibles**. Les vues qu'elles
+ * regroupent ne sont pas des entrées de menu : elles sont retrouvées dans
+ * la page, sous forme d'onglets.
  */
 function Sidebar({
   permissions,
@@ -83,7 +86,13 @@ function Sidebar({
   // Familles et modules réellement visibles (permissions comprises).
   const familles = useMemo(() => visibleNavFamilies(permissions), [permissions]);
   const modules = useMemo(
-    () => familles.flatMap((entry) => entry.modules.map((module) => module.key)),
+    () =>
+      familles
+        .flatMap((entry) => entry.modules)
+        // Un module fait de rubriques n'est pas un menu déroulant : il n'a
+        // donc rien à ouvrir ni à fermer.
+        .filter((module) => !isRubricOnlyModule(module))
+        .map((module) => module.key),
     [familles],
   );
 
@@ -94,47 +103,8 @@ function Sidebar({
     initialSection ? { [initialSection]: true } : {},
   );
 
-  // Les rubriques sont dépliées indépendamment des modules : celle qui
-  // contient la page courante s'ouvre au premier affichage.
-  const initialRubrics = useMemo(() => {
-    const courant = activeNavItem(NAV_ITEMS, pathname);
-    if (!courant) return {} as Record<string, boolean>;
-    const ouverts: Record<string, boolean> = {};
-    for (const { modules: familyModules } of familles) {
-    for (const mod of familyModules) {
-      for (const rubric of mod.rubrics) {
-        if (rubric.views.some((view) => view.key === courant.key)) {
-          ouverts[`${mod.key}:${rubric.key}`] = true;
-        }
-      }
-    }
-    }
-    return ouverts;
-    // `familles` et `pathname` suffisent : le calcul ne dépend que d'eux.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [familles, pathname]);
-  const [expandedRubrics, setExpandedRubrics] = useState<Record<string, boolean>>(initialRubrics);
-
-  // Au changement de page, la rubrique qui la contient s'ouvre.
-  useEffect(() => {
-    setExpandedRubrics((prev) => ({ ...prev, ...initialRubrics }));
-  }, [initialRubrics]);
-
   function toggle(section: string) {
     setExpanded((prev) => ({ ...prev, [section]: !prev[section] }));
-  }
-
-  function toggleRubric(key: string) {
-    setExpandedRubrics((prev) => ({ ...prev, [key]: !prev[key] }));
-  }
-
-  /**
-   * Ouvre un module et déplie la rubrique demandée : c'est le chemin court
-   * vers une vue depuis l'aperçu d'un module replié.
-   */
-  function ouvrirRubrique(moduleKey: string, rubricKey: string) {
-    setExpanded((prev) => ({ ...prev, [moduleKey]: true }));
-    setExpandedRubrics((prev) => ({ ...prev, [`${moduleKey}:${rubricKey}`]: true }));
   }
 
   /** Ouvre ou ferme tous les modules visibles d'un coup (bouton unique). */
@@ -142,19 +112,9 @@ function Sidebar({
     const allOpen = modules.length > 0 && modules.every((key) => expanded[key]);
     if (allOpen) {
       setExpanded({});
-      setExpandedRubrics({});
       return;
     }
     setExpanded(Object.fromEntries(modules.map((key) => [key, true])));
-    setExpandedRubrics(
-      Object.fromEntries(
-        familles.flatMap(({ modules: familyModules }) =>
-          familyModules.flatMap((module) =>
-            module.rubrics.map((rubric) => [`${module.key}:${rubric.key}`, true]),
-          ),
-        ),
-      ),
-    );
   }
 
   const tousOuverts = modules.length > 0 && modules.every((key) => expanded[key]);
@@ -289,100 +249,69 @@ function Sidebar({
                       const isOpen = Boolean(expanded[module.key]);
                       const actif = activeNavItem(module.items, pathname);
                       const moduleActive = module.items.some((item) => actif === item);
+                      const rubricActive = activeNavRubric(module.rubrics, pathname);
+                      // Module dont toutes les vues sont regroupées sous des
+                      // rubriques : le module est un titre, pas un menu. Ses
+                      // rubriques sont **toujours visibles** — pas de
+                      // troisième niveau, pas d'ouverture à prévoir.
+                      const parRubriques = isRubricOnlyModule(module);
                       return (
                         <li key={module.key}>
-                          <button
-                            type="button"
-                            onClick={() => toggle(module.key)}
-                            aria-expanded={isOpen}
-                            aria-controls={`module-${module.key}`}
-                            title={module.label}
-                            className="focusable flex w-full items-center gap-2 rounded-lg bg-nav-surface px-2.5 py-2 text-sm font-medium text-nav-text transition-colors hover:bg-nav-surface-hover"
-                          >
-                            <span className="teu-rail-hide min-w-0 flex-1 truncate text-left">
-                              {module.label}
-                            </span>
-                            <ChevronDown
-                              className={`h-4 w-4 shrink-0 text-nav-muted transition-transform ${
-                                isOpen ? "rotate-180" : ""
-                              }`}
-                              aria-hidden="true"
-                            />
-                          </button>
+                          {parRubriques ? (
+                            <Link
+                              href={module.rubrics[0]!.href}
+                              onClick={onClose}
+                              title={module.label}
+                              aria-current={rubricActive ? "page" : undefined}
+                              className="focusable flex w-full items-center gap-2 rounded-lg bg-nav-surface px-2.5 py-2 text-sm font-medium text-nav-text transition-colors hover:bg-nav-surface-hover"
+                            >
+                              <span className="teu-rail-hide min-w-0 flex-1 truncate text-left">
+                                {module.label}
+                              </span>
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => toggle(module.key)}
+                              aria-expanded={isOpen}
+                              aria-controls={`module-${module.key}`}
+                              title={module.label}
+                              className="focusable flex w-full items-center gap-2 rounded-lg bg-nav-surface px-2.5 py-2 text-sm font-medium text-nav-text transition-colors hover:bg-nav-surface-hover"
+                            >
+                              <span className="teu-rail-hide min-w-0 flex-1 truncate text-left">
+                                {module.label}
+                              </span>
+                              <ChevronDown
+                                className={`h-4 w-4 shrink-0 text-nav-muted transition-transform ${
+                                  isOpen ? "rotate-180" : ""
+                                }`}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          )}
 
-                          {isOpen ? (
+                          {parRubriques ? (
+                            <ul
+                              id={`module-${module.key}`}
+                              className="mt-1 space-y-0.5 border-l border-nav-separator pl-1.5"
+                            >
+                              {module.rubrics.map((rubric) => (
+                                <li key={rubric.key}>
+                                  {rendreVue(rubric, rubricActive?.key === rubric.key)}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : isOpen ? (
                             <div
                               id={`module-${module.key}`}
                               className="mt-1 space-y-0.5 border-l border-nav-separator pl-1.5"
                             >
-                              {/* Les rubriques du module : annoncées même repliées. */}
-                              {/* Rubriques : chacune porte un menu déroulant de vues. */}
-                              {module.rubrics.map((rubric) => {
-                                const rubricKey = `${module.key}:${rubric.key}`;
-                                const rubricOpen = Boolean(expandedRubrics[rubricKey]);
-                                const Icon = navIcon(rubric.icon);
-                                const rubricActive = rubric.views.some((view) => actif === view);
-                                return (
-                                  <div key={rubric.key}>
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleRubric(rubricKey)}
-                                      aria-expanded={rubricOpen}
-                                      aria-controls={`rubric-${rubric.key}`}
-                                      title={rubric.label}
-                                      className="focusable flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] font-medium text-nav-text transition-colors hover:bg-nav-surface-hover"
-                                    >
-                                      <Icon
-                                        className="h-3.5 w-3.5 shrink-0 text-nav-muted"
-                                        aria-hidden="true"
-                                      />
-                                      <span className="min-w-0 flex-1 truncate text-left">
-                                        {rubric.label}
-                                      </span>
-                                      <ChevronDown
-                                        className={`h-3.5 w-3.5 shrink-0 text-nav-muted transition-transform ${
-                                          rubricOpen ? "rotate-180" : ""
-                                        }`}
-                                        aria-hidden="true"
-                                      />
-                                    </button>
-
-                                    {rubricOpen ? (
-                                      <ul
-                                        id={`rubric-${rubric.key}`}
-                                        className="mt-0.5 space-y-0.5 border-l border-nav-separator pl-1.5"
-                                      >
-                                        {rubric.views.map((view) => (
-                                          <li key={view.key}>{rendreVue(view, actif === view)}</li>
-                                        ))}
-                                      </ul>
-                                    ) : rubricActive ? (
-                                      <p className="mt-0.5 border-l-2 border-l-nav-marker pl-3 text-xs text-nav-muted">
-                                        {rubric.views.find((view) => view.href === pathname)?.label}
-                                      </p>
-                                    ) : null}
-                                  </div>
-                                );
-                              })}
-
-                              {/* Vues affichées directement sous le module. */}
-                              {module.entries.length > 0 ? (
-                                <ul className="space-y-0.5">
-                                  {module.entries.map((item) => (
-                                    <li key={item.key}>{rendreVue(item, actif === item)}</li>
-                                  ))}
-                                </ul>
-                              ) : null}
+                              <ul className="space-y-0.5">
+                                {module.directItems.map((item) => (
+                                  <li key={item.key}>{rendreVue(item, actif === item)}</li>
+                                ))}
+                              </ul>
                             </div>
-                          ) : module.rubrics.length > 0 ? (
-                            /* Module replié : on annonce ses rubriques, sinon
-                               la structure « deux rubriques » resterait
-                               invisible. */
-                            <NavRubricPreview
-                              rubrics={module.rubrics}
-                              pathname={pathname}
-                              onSelect={(rubricKey) => ouvrirRubrique(module.key, rubricKey)}
-                            />
                           ) : moduleActive ? (
                             <p className="mt-1 border-l-2 border-l-nav-marker pl-3 text-xs text-nav-muted">
                               {module.items.find((item) => item.href === pathname)?.label}

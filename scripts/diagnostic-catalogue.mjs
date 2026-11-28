@@ -1,8 +1,9 @@
 /**
  * Diagnostic : qu'est-ce qu'un utilisateur voit réellement ?
  *
- * Vérifie, sur la production, l'état du module « Catalogue et stocks »
- * à l'arrivée sur /dashboard (module replié par défaut ?), puis après clic.
+ * Vérifie, sur la production, que le module « Catalogue et stocks » expose
+ * **deux rubriques** (et rien d'autre) dans la barre latérale, et que les
+ * sept vues sont retrouvées **en onglets** dans les pages.
  *
  * Usage : node scripts/diagnostic-catalogue.mjs [url] [capture]
  */
@@ -23,48 +24,55 @@ await page.waitForLoadState("networkidle").catch(() => {});
 
 const aside = page.locator("aside[aria-label='Navigation principale']");
 
-const module = aside.getByRole("button", { name: "Catalogue et stocks" });
-console.log("module « Catalogue et stocks » aria-expanded =", await module.getAttribute("aria-expanded"));
+// Le module n'est pas un menu déroulant : c'est un titre qui mène à sa
+// première page.
 console.log(
-  "rubrique « Produits & catalogue » visible avant clic :",
-  await aside.getByRole("button", { name: "Produits & catalogue" }).isVisible().catch(() => false),
+  "module « Catalogue et stocks » : lien visible =",
+  await aside
+    .getByRole("link", { name: "Catalogue et stocks", exact: true })
+    .isVisible()
+    .catch(() => false),
 );
 console.log(
-  "lien « Stocks » visible avant clic :",
-  await aside.getByRole("link", { name: "Stocks", exact: true }).isVisible().catch(() => false),
+  "module « Catalogue et stocks » : bouton déroulant =",
+  (await aside.getByRole("button", { name: "Catalogue et stocks" }).count()) > 0,
 );
+
+for (const rubrique of ["Produits & catalogue", "Gestion du stock"]) {
+  console.log(
+    `rubrique « ${rubrique} » visible :`,
+    await aside
+      .getByRole("link", { name: rubrique, exact: true })
+      .isVisible()
+      .catch(() => false),
+  );
+}
+
+// Aucune vue à plat : les sept vues sont des onglets, pas des entrées de
+// menu.
+for (const vue of ["Produits", "Catégories", "Prix", "Stocks", "Mouvements", "Entrepôts", "Inventaires"]) {
+  const nb = await aside.getByRole("link", { name: vue, exact: true }).count();
+  console.log(`lien « ${vue} » dans la barre latérale :`, nb, nb === 0 ? "✅ absent" : "❌ présent");
+}
 
 if (SHOT) {
   await page.screenshot({ path: SHOT, fullPage: false });
   console.log("📸", SHOT);
 }
 
-await module.click();
-await page.waitForTimeout(400);
-console.log("\n--- après clic sur le module ---");
-console.log(
-  "rubrique « Produits & catalogue » visible :",
-  await aside.getByRole("button", { name: "Produits & catalogue" }).isVisible(),
-);
-console.log(
-  "rubrique « Gestion du stock » visible :",
-  await aside.getByRole("button", { name: "Gestion du stock" }).isVisible(),
-);
-console.log(
-  "lien « Stocks » visible (rubrique fermée) :",
-  await aside.getByRole("link", { name: "Stocks", exact: true }).isVisible().catch(() => false),
-);
-
-await aside.getByRole("button", { name: "Produits & catalogue" }).click();
-await page.waitForTimeout(400);
-console.log(
-  "lien « Stocks » visible (rubrique ouverte) :",
-  await aside.getByRole("link", { name: "Stocks", exact: true }).isVisible().catch(() => false),
-);
-
-if (SHOT) {
-  await page.screenshot({ path: SHOT.replace(".png", "-ouvert.png"), fullPage: false });
-  console.log("📸", SHOT.replace(".png", "-ouvert.png"));
+// Les sept vues sont retrouvées dans les pages, en onglets.
+for (const [chemin, rubrique, attendu] of [
+  ["/produits", "Produits & catalogue", ["Produits", "Catégories", "Prix", "Stocks"]],
+  ["/mouvements", "Gestion du stock", ["Mouvements", "Entrepôts", "Inventaires"]],
+]) {
+  await page.goto(`${BASE}${chemin}`, { waitUntil: "domcontentloaded" });
+  await page.waitForLoadState("networkidle").catch(() => {});
+  const barre = page.getByRole("tablist", { name: `Onglets de ${rubrique}` });
+  const onglets = await barre.getByRole("tab").allInnerTexts();
+  const actif = await barre.getByRole("tab", { selected: true }).innerText().catch(() => "");
+  console.log(`\n${chemin} — onglets de « ${rubrique} » :`, onglets.join(" | "));
+  console.log("  attendu :", attendu.join(" | "), onglets.join("|") === attendu.join("|") ? "✅" : "❌");
+  console.log("  onglet actif :", actif || "aucun", actif ? "✅" : "❌");
 }
 
 // État de la barre latérale (rail / repliée).

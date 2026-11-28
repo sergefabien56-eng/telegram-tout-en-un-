@@ -43,9 +43,9 @@ await page.waitForTimeout(600);
 await page.screenshot({ path: `${OUT}/mini-catalogue-menu.png`, fullPage: false });
 console.log("📸 mini-catalogue-menu");
 
-// « Tout ouvrir » déplie aussi les deux rubriques : on cadre le module
+// Les deux rubriques sont **toujours** visibles : on cadre le module
 // « Catalogue et stocks ».
-await dialog.getByRole("button", { name: "Produits & catalogue" }).scrollIntoViewIfNeeded();
+await dialog.getByRole("link", { name: "Produits & catalogue" }).scrollIntoViewIfNeeded();
 await page.waitForTimeout(400);
 await page.screenshot({ path: `${OUT}/mini-catalogue-rubriques.png`, fullPage: false });
 console.log("📸 mini-catalogue-rubriques");

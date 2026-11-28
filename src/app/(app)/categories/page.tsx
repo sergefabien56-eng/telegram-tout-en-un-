@@ -1,5 +1,7 @@
 import { ShopSelect } from "@/components/shop-select";
 import { ScopeNotice } from "@/components/scope-notice";
+import { CatalogTabs } from "@/components/catalog-tabs";
+import { catalogTabsFor } from "@/lib/catalog-tabs";
 import { listCategories } from "@/lib/insights";
 import { isRefusedScope, readSearchValues, resolveShopIds } from "@/lib/order-access";
 import { scopedShops } from "@/lib/shop-scope";
@@ -43,6 +45,9 @@ export default async function CategoriesPage({
 
   const rows = await listCategories(shopIds);
 
+  // Fil d'onglets de la rubrique « Produits & catalogue ».
+  const { tabs } = await catalogTabsFor("/categories");
+
   return (
     <div className="space-y-6">
       <div>
@@ -52,51 +57,54 @@ export default async function CategoriesPage({
         </p>
       </div>
 
-      <section className="card flex items-end justify-between gap-3 p-5">
-        <ShopSelect
-          shops={scope.allowed}
-          selected={values.boutique}
-          currentShopId={scope.currentShopId}
-        />
-        <p className="text-xs text-muted">
-          {rows.length} catégorie{rows.length > 1 ? "s" : ""}
-        </p>
-      </section>
+      <CatalogTabs tabs={tabs} activeHref="/categories" label="Produits & catalogue">
 
-      <section className="card p-5">
-        {rows.length === 0 ? (
-          <p className="text-sm text-muted" role="status">
-            Aucun produit enregistré : aucune catégorie à lister. Lancez une synchronisation du
-            catalogue — aucune donnée n&apos;est inventée.
+        <section className="card flex items-end justify-between gap-3 p-5">
+          <ShopSelect
+            shops={scope.allowed}
+            selected={values.boutique}
+            currentShopId={scope.currentShopId}
+          />
+          <p className="text-xs text-muted">
+            {rows.length} catégorie{rows.length > 1 ? "s" : ""}
           </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
-                  <th className="py-2 pr-3">Catégorie</th>
-                  <th className="py-2 pr-3">Code</th>
-                  <th className="py-2 pr-3">Produits</th>
-                  <th className="py-2 text-right">Déclinaisons</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, index) => (
-                  <tr
-                    key={`${row.code ?? "nc"}-${index}`}
-                    className="border-b border-border last:border-0"
-                  >
-                    <td className="py-2.5 pr-3 text-night">{row.name ?? "Non renseignée"}</td>
-                    <td className="py-2.5 pr-3 font-mono text-xs text-muted">{row.code ?? "—"}</td>
-                    <td className="py-2.5 pr-3 text-muted">{row.products}</td>
-                    <td className="py-2.5 text-right text-muted">{row.variants}</td>
+        </section>
+
+        <section className="card p-5">
+          {rows.length === 0 ? (
+            <p className="text-sm text-muted" role="status">
+              Aucun produit enregistré : aucune catégorie à lister. Lancez une synchronisation du
+              catalogue — aucune donnée n&apos;est inventée.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                    <th className="py-2 pr-3">Catégorie</th>
+                    <th className="py-2 pr-3">Code</th>
+                    <th className="py-2 pr-3">Produits</th>
+                    <th className="py-2 text-right">Déclinaisons</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                </thead>
+                <tbody>
+                  {rows.map((row, index) => (
+                    <tr
+                      key={`${row.code ?? "nc"}-${index}`}
+                      className="border-b border-border last:border-0"
+                    >
+                      <td className="py-2.5 pr-3 text-night">{row.name ?? "Non renseignée"}</td>
+                      <td className="py-2.5 pr-3 font-mono text-xs text-muted">{row.code ?? "—"}</td>
+                      <td className="py-2.5 pr-3 text-muted">{row.products}</td>
+                      <td className="py-2.5 text-right text-muted">{row.variants}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </CatalogTabs>
     </div>
   );
 }

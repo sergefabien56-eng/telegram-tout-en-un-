@@ -8,16 +8,21 @@
  *
  * - `permission` : convention `module:action`, vérifiée côté serveur. Un lien
  *   caché ne remplace jamais ce contrôle.
+ * - `permissions` : plusieurs permissions acceptées (**une seule suffit**).
+ *   Utilisé quand une rubrique regroupe des vues qui n'exigent pas la même
+ *   permission : la rubrique doit rester visible dès que l'une de ses vues
+ *   l'est, sinon une vue deviendrait introuvable.
  * - `soon: true` : la fonction réelle n'est pas encore développée. L'entrée
  *   reste visible mais marquée « À venir », sans action possible (jamais de
  *   bouton mort ni de donnée simulée).
  * - `href` peut porter une ancre (`/page#partie`) quand la rubrique est une
  *   section d'une page existante.
  *
- * **Rubriques** : un module peut regrouper ses vues sous quelques rubriques
- * (`NavRubric`) — c'est le cas du module « Catalogue et stocks ». Une rubrique
- * n'est pas une page : c'est un intitulé qui porte un menu déroulant de
- * vues, chacune avec sa propre route et ses propres permissions.
+ * **Rubriques et onglets** : une rubrique peut regrouper plusieurs vues.
+ * Dans la barre latérale, elle apparaît comme **une seule entrée** ; les
+ * vues qu'elle regroupe sont retrouvées à l'intérieur de la page, sous forme
+ * d'**onglets** — jamais d'un sous-menu. C'est le modèle du module
+ * « Ventes et commandes ».
  */
 
 export type NavSection = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H";
@@ -31,13 +36,21 @@ export type NavItem = {
   section: NavSection;
   /** Permission requise (module:action). Absent = visible par défaut. */
   permission?: string;
+  /**
+   * Permissions acceptées : **une seule suffit** pour voir la rubrique.
+   *
+   * Réservé aux rubriques qui regroupent des vues de permissions
+   * différentes : sans cela, une vue pourrait devenir introuvable.
+   */
+  permissions?: string[];
   /** Fonction non développée : affichée avec la mention « À venir ». */
   soon?: boolean;
   /**
    * Chemins supplémentaires qui rattachent la page à cette entrée.
    *
-   * Les sous-rubriques (Historique, Annulées, En attente…) ont chacune leur
-   * propre page : le menu doit savoir laquelle de ses rubriques est active.
+   * Les onglets d'une rubrique (Catégories, Prix, Mouvements…) ont chacun
+   * leur propre page : le menu doit savoir laquelle de ses rubriques est
+   * active.
    */
   paths?: string[];
   /**
@@ -121,27 +134,33 @@ export const NAV_FAMILIES: NavFamily[] = [
 export type NavModule = {
   key: NavSection;
   label: string;
-  /** Toutes les vues du module (rubriques comprises) : sert au repérage de la page active. */
+  /** Toutes les vues du module : sert au repérage de la page active. */
   items: NavItem[];
-  /** Vues affichées directement sous le module (celles qui ne sont dans aucune rubrique). */
-  entries: NavItem[];
-  /** Rubriques du module : chacune ouvre un menu déroulant de vues. */
-  rubrics: NavRubric[];
+  /** Rubriques affichées dans le module (chacune est une entrée de menu). */
+  rubrics: NavItem[];
+  /**
+   * Vues affichées **directement** sous le module (sans rubrique).
+   *
+   * Une vue qui appartient à une rubrique n'apparaît pas ici : elle est
+   * retrouvée dans la page, sous forme d'onglet. C'est ce qui évite
+   * d'exposer les sept vues du catalogue en plus des deux rubriques.
+   */
+  directItems: NavItem[];
 };
 
 /**
- * Rubrique — deuxième niveau de regroupement dans un module.
+ * Onglets d'une rubrique.
  *
- * Une rubrique n'est **pas** une page : c'est un intitulé qui porte un menu
- * déroulant de vues. Chaque vue conserve sa route, sa permission et son
- * contrôle d'accès d'origine : rien n'est fusionné, rien n'est perdu.
+ * Les onglets ne sont **pas** des entrées de menu : ce sont les pages que
+ * la rubrique regroupe, retrouvées **à l'intérieur** de la page. Chaque
+ * onglet garde sa route, sa permission et son contrôle d'accès d'origine.
  */
-export type NavRubric = {
+export type NavTab = {
   key: string;
   label: string;
-  icon: string;
-  /** Vues accessibles dans la rubrique (chacune a sa propre page). */
-  views: NavItem[];
+  href: string;
+  /** Permission requise pour cet onglet. */
+  permission?: string;
 };
 
 /**
@@ -161,12 +180,18 @@ export function visibleNavFamilies(
       .filter((section): section is (typeof NAV_SECTIONS)[number] => Boolean(section))
       .map((section) => {
         const items = getNavItems(section.key, permissions);
+        const rubrics = getNavRubrics(section.key, permissions);
+        // Une vue rattachée à une rubrique n'est pas affichée en direct :
+        // elle se retrouve dans la page, en onglet.
+        const rubriquesHrefs = new Set(
+          rubrics.flatMap((rubric) => [rubric.href, ...(rubric.paths ?? [])]),
+        );
         return {
           key: section.key,
           label: section.label,
           items,
-          entries: getNavEntries(section.key, permissions),
-          rubrics: getNavRubrics(section.key, permissions),
+          rubrics,
+          directItems: items.filter((item) => !rubriquesHrefs.has(item.href)),
         };
       })
       .filter((module) => module.items.length > 0),
@@ -176,9 +201,11 @@ export function visibleNavFamilies(
 /**
  * Rubriques du module « Catalogue et stocks ».
  *
- * Les sept vues qui existaient restent **les mêmes** — mêmes routes, mêmes
- * permissions, mêmes contrôles d'accès. Seule leur **présentation** change :
- * deux rubriques, chacune avec son menu déroulant.
+ * Le module affiche **deux rubriques** — « Produits & catalogue » et
+ * « Gestion du stock » — et **rien d'autre**. Les sept vues qui existaient
+ * restent **les mêmes** (mêmes routes, mêmes permissions, mêmes contrôles
+ * d'accès) : on les retrouve **à l'intérieur** de la rubrique, sous forme
+ * d'onglets. Aucun sous-menu, aucun écran générique.
  *
  * - « Produits & catalogue » : Produits, Catégories, Prix, Stocks ;
  * - « Gestion du stock » : Mouvements, Entrepôts, Inventaires.
@@ -188,81 +215,130 @@ export function visibleNavFamilies(
  * emplacement (où le stock se trouve) et un inventaire (comptage physique)
  * restent trois écrans distincts.
  */
-const CATALOG_RUBRICS: NavRubric[] = [
+
+/** Les sept vues, partagées entre la navigation et les onglets. */
+const CATALOG_VIEWS = {
+  products: {
+    key: "products",
+    label: "Produits",
+    href: "/produits",
+    icon: "Package",
+    section: "D" as NavSection,
+    permission: "products:read",
+  },
+  categories: {
+    key: "catalog-categories",
+    label: "Catégories",
+    href: "/categories",
+    icon: "Tag",
+    section: "D" as NavSection,
+    permission: "products:read",
+  },
+  prices: {
+    key: "catalog-prices",
+    label: "Prix",
+    href: "/prix",
+    icon: "TrendingUp",
+    section: "D" as NavSection,
+    permission: "products:read",
+  },
+  stocks: {
+    key: "inventory",
+    label: "Stocks",
+    href: "/stocks",
+    icon: "Boxes",
+    section: "D" as NavSection,
+    permission: "inventory:read",
+  },
+  moves: {
+    key: "stock-moves",
+    label: "Mouvements",
+    href: "/mouvements",
+    icon: "ArrowLeftRight",
+    section: "D" as NavSection,
+    permission: "inventory:read",
+  },
+  warehouses: {
+    key: "warehouses",
+    label: "Entrepôts",
+    href: "/entrepots",
+    icon: "Warehouse",
+    section: "D" as NavSection,
+    permission: "inventory:read",
+  },
+  inventories: {
+    key: "inventories",
+    label: "Inventaires",
+    href: "/inventaires",
+    icon: "ClipboardCheck",
+    section: "D" as NavSection,
+    permission: "inventory:read",
+  },
+} as const satisfies Record<string, NavItem>;
+
+/**
+ * Onglets de chaque rubrique du module « Catalogue et stocks ».
+ *
+ * Un onglet est une page : il garde sa route et son contrôle d'accès. Les
+ * onglets sont filtrés par permission — un onglet non autorisé n'est jamais
+ * proposé, et la page elle-même refuse l'accès côté serveur.
+ */
+export const CATALOG_TABS: Record<string, NavTab[]> = {
+  catalog: [
+    { key: CATALOG_VIEWS.products.key, label: CATALOG_VIEWS.products.label, href: CATALOG_VIEWS.products.href, permission: CATALOG_VIEWS.products.permission },
+    { key: CATALOG_VIEWS.categories.key, label: CATALOG_VIEWS.categories.label, href: CATALOG_VIEWS.categories.href, permission: CATALOG_VIEWS.categories.permission },
+    { key: CATALOG_VIEWS.prices.key, label: CATALOG_VIEWS.prices.label, href: CATALOG_VIEWS.prices.href, permission: CATALOG_VIEWS.prices.permission },
+    { key: CATALOG_VIEWS.stocks.key, label: CATALOG_VIEWS.stocks.label, href: CATALOG_VIEWS.stocks.href, permission: CATALOG_VIEWS.stocks.permission },
+  ],
+  "stock-management": [
+    { key: CATALOG_VIEWS.moves.key, label: CATALOG_VIEWS.moves.label, href: CATALOG_VIEWS.moves.href, permission: CATALOG_VIEWS.moves.permission },
+    { key: CATALOG_VIEWS.warehouses.key, label: CATALOG_VIEWS.warehouses.label, href: CATALOG_VIEWS.warehouses.href, permission: CATALOG_VIEWS.warehouses.permission },
+    { key: CATALOG_VIEWS.inventories.key, label: CATALOG_VIEWS.inventories.label, href: CATALOG_VIEWS.inventories.href, permission: CATALOG_VIEWS.inventories.permission },
+  ],
+};
+
+/**
+ * Les deux rubriques du module « Catalogue et stocks ».
+ *
+ * Chacune est une **entrée de menu unique** qui mène à sa page d'accueil
+ * (son premier onglet) et reste active sur toutes les pages de sa rubrique.
+ *
+ * `permissions` liste les permissions acceptées : une seule suffit. « Produits
+ * & catalogue » regroupe des vues de permissions différentes (lecture du
+ * catalogue pour les trois premiers onglets, lecture du stock pour le
+ * quatrième) — sans cela, un utilisateur autorisé sur le seul stock
+ * perdrait l'accès à cet onglet.
+ */
+export const CATALOG_RUBRICS: NavItem[] = [
   {
     key: "catalog",
     label: "Produits & catalogue",
+    href: CATALOG_VIEWS.products.href,
     icon: "Package",
-    views: [
-      {
-        key: "products",
-        label: "Produits",
-        href: "/produits",
-        icon: "Package",
-        section: "D",
-        permission: "products:read",
-      },
-      {
-        key: "catalog-categories",
-        label: "Catégories",
-        href: "/categories",
-        icon: "Tag",
-        section: "D",
-        permission: "products:read",
-      },
-      {
-        key: "catalog-prices",
-        label: "Prix",
-        href: "/prix",
-        icon: "TrendingUp",
-        section: "D",
-        permission: "products:read",
-      },
-      {
-        key: "inventory",
-        label: "Stocks",
-        href: "/stocks",
-        icon: "Boxes",
-        section: "D",
-        permission: "inventory:read",
-      },
+    section: "D",
+    permissions: ["products:read", "inventory:read"],
+    paths: [
+      CATALOG_VIEWS.categories.href,
+      CATALOG_VIEWS.prices.href,
+      CATALOG_VIEWS.stocks.href,
     ],
   },
   {
     key: "stock-management",
     label: "Gestion du stock",
+    href: CATALOG_VIEWS.moves.href,
     icon: "ClipboardCheck",
-    views: [
-      {
-        key: "stock-moves",
-        label: "Mouvements",
-        href: "/mouvements",
-        icon: "ArrowLeftRight",
-        section: "D",
-        permission: "inventory:read",
-      },
-      {
-        key: "warehouses",
-        label: "Entrepôts",
-        href: "/entrepots",
-        icon: "Warehouse",
-        section: "D",
-        permission: "inventory:read",
-      },
-      {
-        key: "inventories",
-        label: "Inventaires",
-        href: "/inventaires",
-        icon: "ClipboardCheck",
-        section: "D",
-        permission: "inventory:read",
-      },
-    ],
+    section: "D",
+    permission: "inventory:read",
+    paths: [CATALOG_VIEWS.warehouses.href, CATALOG_VIEWS.inventories.href],
   },
 ];
 
+/** Les sept vues du module, dans l'ordre des onglets. */
+const CATALOG_VIEW_ITEMS: NavItem[] = Object.values(CATALOG_VIEWS);
+
 /** Rubriques par module. Un module sans rubrique affiche ses vues directement. */
-export const NAV_RUBRICS: Partial<Record<NavSection, NavRubric[]>> = {
+export const NAV_RUBRICS: Partial<Record<NavSection, NavItem[]>> = {
   D: CATALOG_RUBRICS,
 };
 
@@ -410,9 +486,9 @@ export const NAV_ITEMS: NavItem[] = [
 
   // --- D. Catalogue et stocks ---------------------------------------------
   // Les sept vues sont **inchangées** (mêmes routes, mêmes permissions) :
-  // elles sont simplement regroupées sous deux rubriques, chacune portant
-  // un menu déroulant de vues distinctes.
-  ...CATALOG_RUBRICS.flatMap((rubric) => rubric.views),
+  // elles sont simplement regroupées sous deux rubriques, dont chacune les
+  // présente sous forme d'onglets à l'intérieur de sa page.
+  ...CATALOG_VIEW_ITEMS,
 
   // --- E. Finances et comptabilité ----------------------------------------
   {
@@ -650,13 +726,32 @@ export function activeNavItem(items: NavItem[], pathname: string): NavItem | und
 }
 
 /**
+ * Un module ne contient-il que des rubriques ?
+ *
+ * Dans ce cas, le module n'est pas un menu déroulant : c'est un **titre**,
+ * et ses rubriques sont **toujours visibles**. Les vues qu'elles regroupent
+ * sont retrouvées dans les pages, sous forme d'onglets.
+ */
+export function isRubricOnlyModule(module: NavModule): boolean {
+  return module.rubrics.length > 0 && module.directItems.length === 0;
+}
+
+/**
  * Une vue est-elle visible pour ce jeu de permissions ?
  *
  * La permission « * » (propriétaire d'au moins une boutique) ouvre toutes
  * les entrées, comme le fait l'affichage du menu.
+ *
+ * Une entrée qui déclare `permissions` est visible dès que **l'une** d'elles
+ * est accordée : c'est ce qui garantit qu'une vue ne devient jamais
+ * introuvable parce qu'elle partage sa rubrique avec une autre permission.
  */
 export function canSeeNavItem(item: NavItem, permissions: ReadonlySet<string>): boolean {
-  return !item.permission || permissions.has(item.permission) || permissions.has("*");
+  if (permissions.has("*")) return true;
+  if (item.permissions) {
+    return item.permissions.some((permission) => permissions.has(permission));
+  }
+  return !item.permission || permissions.has(item.permission);
 }
 
 /**
@@ -674,31 +769,65 @@ export function getNavItems(section: NavSection, permissions: ReadonlySet<string
 /**
  * Rubriques visibles d'un module.
  *
- * Une rubrique dont aucune vue n'est visible est **masquée** : on n'affiche
- * jamais un menu déroulant vide. Les vues gardent leur permission d'origine.
+ * Une rubrique qui regroupe des vues n'est affichée que si **au moins une**
+ * de ses vues est accessible : sans cela, la rubrique mènerait à un écran
+ * vide ou refusé.
  */
 export function getNavRubrics(
   section: NavSection,
   permissions: ReadonlySet<string>,
-): NavRubric[] {
-  return (NAV_RUBRICS[section] ?? [])
-    .map((rubric) => ({
-      ...rubric,
-      views: rubric.views.filter((view) => canSeeNavItem(view, permissions)),
-    }))
-    .filter((rubric) => rubric.views.length > 0);
+): NavItem[] {
+  return (NAV_RUBRICS[section] ?? []).filter((rubric) => {
+    if (canSeeNavItem(rubric, permissions)) return true;
+    const onglets = CATALOG_TABS[rubric.key] ?? [];
+    return onglets.some((onglet) => canSeeTab(onglet, permissions));
+  });
 }
 
 /**
- * Vues d'un module affichées **directement** sous le module : celles qui
- * n'appartiennent à aucune rubrique.
+ * Un onglet est-il accessible pour ce jeu de permissions ?
+ *
+ * Même règle que pour une entrée de menu : le lien caché ne remplace
+ * jamais le contrôle appliqué côté serveur.
  */
-export function getNavEntries(
-  section: NavSection,
+export function canSeeTab(onglet: NavTab, permissions: ReadonlySet<string>): boolean {
+  if (permissions.has("*")) return true;
+  return !onglet.permission || permissions.has(onglet.permission);
+}
+
+/**
+ * Onglets visibles d'une rubrique.
+ *
+ * Un onglet non autorisé n'est jamais proposé : la page elle-même refuse
+ * l'accès côté serveur, l'onglet ne fait que l'annoncer.
+ */
+export function getNavTabs(
+  rubrique: string,
   permissions: ReadonlySet<string>,
-): NavItem[] {
-  const regroupes = new Set(
-    (NAV_RUBRICS[section] ?? []).flatMap((rubric) => rubric.views.map((view) => view.key)),
-  );
-  return getNavItems(section, permissions).filter((item) => !regroupes.has(item.key));
+): NavTab[] {
+  return (CATALOG_TABS[rubrique] ?? []).filter((onglet) => canSeeTab(onglet, permissions));
+}
+
+/**
+ * Rubrique à laquelle appartient une page : sert à retrouver le fil
+ * d'onglets sans le redéclarer dans chaque page.
+ */
+export function getTabRubriqueForPath(pathname: string): string | null {
+  for (const [rubrique, onglets] of Object.entries(CATALOG_TABS)) {
+    if (onglets.some((onglet) => onglet.href === pathname)) return rubrique;
+  }
+  return null;
+}
+
+/**
+ * Rubrique active d'un module.
+ *
+ * Une rubrique reste active sur **toutes** ses pages (ses onglets) : c'est
+ * elle, et non l'onglet, qui est mise en avant dans la barre latérale.
+ */
+export function activeNavRubric(
+  rubrics: NavItem[],
+  pathname: string,
+): NavItem | undefined {
+  return activeNavItem(rubrics, pathname);
 }

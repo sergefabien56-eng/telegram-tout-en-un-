@@ -5,31 +5,33 @@ import { ensureAccount, gotoSafely, login } from "./helpers/auth";
  * Restructuration du module « Catalogue et stocks ».
  *
  * La sidebar ne montre plus sept entrées à plat : elle montre **deux
- * rubriques** — « Produits & catalogue » (Produits, Catégories, Prix, Stocks)
- * et « Gestion du stock » (Mouvements, Entrepôts, Inventaires) — chacune
- * ouvrant un menu déroulant de vues.
+ * rubriques** — « Produits & catalogue » et « Gestion du stock » — et
+ * **rien d'autre**. Les sept vues sont retrouvées **dans la page**, sous
+ * forme d'onglets : il n'y a pas de troisième niveau de menu.
  *
  * Ces tests vérifient :
  *
- * 1. la structure exacte de la sidebar (deux rubriques, sept vues) ;
- * 2. que chaque vue affiche **son propre** contenu, pas un écran générique ;
- * 3. que les données Jumia sont distinguées des saisies locales, et qu'une
+ * 1. la structure exacte de la sidebar (deux rubriques, aucune vue à plat) ;
+ * 2. que les sept vues sont bien retrouvées, en onglets, dans les pages ;
+ * 3. que chaque vue affiche **son propre** contenu, pas un écran générique ;
+ * 4. que les données Jumia sont distinguées des saisies locales, et qu'une
  *    donnée absente s'affiche « — » (jamais 0) ;
- * 4. la même structure dans le tiroir de la Mini App ;
- * 5. la lisibilité dans les trois thèmes.
+ * 5. la navigation au clavier entre onglets ;
+ * 6. la même structure dans le tiroir de la Mini App ;
+ * 7. la lisibilité dans les trois thèmes.
  */
 
 const VUES_PRODUITS = [
-  { href: "/produits", titre: "Produits" },
-  { href: "/categories", titre: "Catégories" },
-  { href: "/prix", titre: "Prix" },
-  { href: "/stocks", titre: "Stocks" },
+  { href: "/produits", titre: "Produits", onglet: "Produits" },
+  { href: "/categories", titre: "Catégories", onglet: "Catégories" },
+  { href: "/prix", titre: "Prix", onglet: "Prix" },
+  { href: "/stocks", titre: "Stocks", onglet: "Stocks" },
 ] as const;
 
 const VUES_STOCK = [
-  { href: "/mouvements", titre: "Mouvements de stock" },
-  { href: "/entrepots", titre: "Entrepôts" },
-  { href: "/inventaires", titre: "Inventaires" },
+  { href: "/mouvements", titre: "Mouvements de stock", onglet: "Mouvements" },
+  { href: "/entrepots", titre: "Entrepôts", onglet: "Entrepôts" },
+  { href: "/inventaires", titre: "Inventaires", onglet: "Inventaires" },
 ] as const;
 
 /** Prépare un compte propriétaire avec une boutique (toutes permissions). */
@@ -63,8 +65,13 @@ async function titres(page: Page): Promise<string> {
   return (await page.locator("h1, h2").allInnerTexts()).join(" | ");
 }
 
-test.describe("Catalogue & stocks — rubriques", () => {
-  test("la sidebar montre deux rubriques et sept vues", async ({ page }) => {
+/** Barre d'onglets d'une rubrique, dans la page. */
+function barreOnglets(page: Page, rubrique: string) {
+  return page.getByRole("tablist", { name: `Onglets de ${rubrique}` });
+}
+
+test.describe("Catalogue & stocks — rubriques et onglets", () => {
+  test("la sidebar montre deux rubriques et aucune vue à plat", async ({ page }) => {
     await preparer(page, "catalogue-nav");
 
     await gotoSafely(page, "/dashboard");
@@ -72,59 +79,130 @@ test.describe("Catalogue & stocks — rubriques", () => {
 
     const aside = page.locator("aside[aria-label='Navigation principale']");
 
-    // Le module s'ouvre : ses deux rubriques sont visibles.
-    await ouvrirModule(page, "Catalogue et stocks");
-    await expect(aside.getByRole("button", { name: "Produits & catalogue" })).toBeVisible();
-    await expect(aside.getByRole("button", { name: "Gestion du stock" })).toBeVisible();
+    // Les deux rubriques sont **toujours** visibles : aucune ouverture
+    // préalable n'est nécessaire pour les voir.
+    await expect(aside.getByRole("link", { name: "Produits & catalogue" })).toBeVisible();
+    await expect(aside.getByRole("link", { name: "Gestion du stock" })).toBeVisible();
 
-    // Les sept vues ne sont pas listées à plat : elles sont dans les rubriques.
-    await expect(aside.getByRole("link", { name: "Produits", exact: true })).toHaveCount(0);
-    await expect(aside.getByRole("link", { name: "Mouvements", exact: true })).toHaveCount(0);
-
-    // Rubrique « Produits & catalogue » : les quatre vues.
-    await ouvrirModule(page, "Produits & catalogue");
-    for (const vue of VUES_PRODUITS) {
-      await expect(aside.getByRole("link", { name: vue.titre, exact: true })).toBeVisible();
-    }
-    // Les vues de l'autre rubrique restent masquées tant qu'elle est fermée.
-    await expect(aside.getByRole("link", { name: "Entrepôts", exact: true })).toHaveCount(0);
-
-    // Rubrique « Gestion du stock » : les trois vues.
-    await ouvrirModule(page, "Gestion du stock");
-    for (const vue of VUES_STOCK) {
+    // Aucune des sept vues n'est une entrée de menu : elles sont dans les
+    // onglets des pages.
+    for (const vue of [...VUES_PRODUITS, ...VUES_STOCK]) {
       await expect(
-        aside.getByRole("link", { name: vue.titre.replace(" de stock", ""), exact: true }),
-      ).toBeVisible();
+        aside.getByRole("link", { name: vue.onglet, exact: true }),
+      ).toHaveCount(0);
     }
+
+    // Le module n'est pas un menu déroulant : c'est un titre qui mène à sa
+    // première page.
+    await expect(aside.getByRole("button", { name: "Catalogue et stocks" })).toHaveCount(0);
+    await expect(
+      aside.getByRole("link", { name: "Catalogue et stocks", exact: true }),
+    ).toBeVisible();
   });
 
-  test("les deux rubriques sont annoncées même quand le module est replié", async ({ page }) => {
-    await preparer(page, "catalogue-apercu");
+  test("chaque rubrique mène à sa page et reste active", async ({ page }) => {
+    await preparer(page, "catalogue-liens");
 
-    // Sur une page hors du module (le tableau de bord), le module est
-    // replié : les deux rubriques doivent tout de même être annoncées,
-    // sinon la nouvelle structure est invisible.
     await gotoSafely(page, "/dashboard");
     await page.waitForLoadState("networkidle");
-
     const aside = page.locator("aside[aria-label='Navigation principale']");
-    const module = aside.getByRole("button", { name: "Catalogue et stocks" });
-    expect(await module.getAttribute("aria-expanded")).toBe("false");
 
-    // L'aperçu annonce les deux rubriques.
-    const apercu = aside.locator("ul").filter({ hasText: "Produits & catalogue" }).first();
-    await expect(apercu.getByText("Produits & catalogue", { exact: true })).toBeVisible();
-    await expect(apercu.getByText("Gestion du stock", { exact: true })).toBeVisible();
-
-    // Un clic sur l'aperçu ouvre le module et déplie la rubrique : le chemin
-    // vers une vue reste unique.
-    await apercu.getByRole("button", { name: "Gestion du stock" }).click();
-    await expect(module).toHaveAttribute("aria-expanded", "true");
+    // « Produits & catalogue » mène à la première vue de sa rubrique…
+    await aside.getByRole("link", { name: "Produits & catalogue" }).click();
+    await expect(page).toHaveURL(/\/produits$/);
     await expect(
-      aside.getByRole("link", { name: "Mouvements", exact: true }),
-    ).toBeVisible();
-    await expect(aside.getByRole("link", { name: "Entrepôts", exact: true })).toBeVisible();
-    await expect(aside.getByRole("link", { name: "Inventaires", exact: true })).toBeVisible();
+      aside.getByRole("link", { name: "Produits & catalogue" }),
+    ).toHaveAttribute("aria-current", "page");
+
+    // … « Gestion du stock » à la sienne.
+    await aside.getByRole("link", { name: "Gestion du stock" }).click();
+    await expect(page).toHaveURL(/\/mouvements$/);
+    await expect(
+      aside.getByRole("link", { name: "Gestion du stock" }),
+    ).toHaveAttribute("aria-current", "page");
+  });
+
+  test("les sept vues sont retrouvées en onglets dans les pages", async ({ page }) => {
+    await preparer(page, "catalogue-onglets");
+
+    // Rubrique « Produits & catalogue » : quatre onglets.
+    await gotoSafely(page, "/produits");
+    await page.waitForLoadState("networkidle");
+    const barreCatalogue = barreOnglets(page, "Produits & catalogue");
+    await expect(barreCatalogue).toBeVisible();
+    await expect(barreCatalogue.getByRole("tab")).toHaveText([
+      "Produits",
+      "Catégories",
+      "Prix",
+      "Stocks",
+    ]);
+    await expect(barreCatalogue.getByRole("tab", { name: "Produits" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    // Rubrique « Gestion du stock » : trois onglets.
+    await gotoSafely(page, "/mouvements");
+    await page.waitForLoadState("networkidle");
+    const barreStock = barreOnglets(page, "Gestion du stock");
+    await expect(barreStock).toBeVisible();
+    await expect(barreStock.getByRole("tab")).toHaveText([
+      "Mouvements",
+      "Entrepôts",
+      "Inventaires",
+    ]);
+    await expect(barreStock.getByRole("tab", { name: "Mouvements" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    // Les onglets mènent à la bonne route.
+    await barreStock.getByRole("tab", { name: "Entrepôts" }).click();
+    await expect(page).toHaveURL(/\/entrepots$/);
+    await expect(barreStock.getByRole("tab", { name: "Entrepôts" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  test("les onglets se parcourent au clavier", async ({ page }) => {
+    await preparer(page, "catalogue-clavier");
+
+    await gotoSafely(page, "/produits");
+    await page.waitForLoadState("networkidle");
+
+    const ongletProduits = barreOnglets(page, "Produits & catalogue").getByRole("tab", {
+      name: "Produits",
+    });
+    await ongletProduits.focus();
+    await expect(ongletProduits).toBeFocused();
+
+    // Flèche droite : l'onglet suivant est mis en avant (sans changer de
+    // page : c'est `Entrée` qui ouvre l'onglet).
+    await page.keyboard.press("ArrowRight");
+    const ongletCategories = barreOnglets(page, "Produits & catalogue").getByRole("tab", {
+      name: "Catégories",
+    });
+    await expect(ongletCategories).toBeFocused();
+    await expect(page).toHaveURL(/\/produits$/);
+
+    // `Entrée` ouvre l'onglet, qui devient l'onglet actif.
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/categories$/);
+    await expect(
+      barreOnglets(page, "Produits & catalogue").getByRole("tab", { name: "Catégories" }),
+    ).toHaveAttribute("aria-selected", "true");
+    // Le focus revient sur l'onglet ouvert : la navigation au clavier se
+    // poursuit sans reprendre au début.
+    await expect(
+      barreOnglets(page, "Produits & catalogue").getByRole("tab", { name: "Catégories" }),
+    ).toBeFocused();
+
+    // Flèche gauche : on revient en arrière.
+    await page.keyboard.press("ArrowLeft");
+    await expect(
+      barreOnglets(page, "Produits & catalogue").getByRole("tab", { name: "Produits" }),
+    ).toBeFocused();
   });
 
   test("chaque vue de « Produits & catalogue » affiche son propre contenu", async ({ page }) => {
@@ -212,7 +290,7 @@ test.describe("Catalogue & stocks — rubriques", () => {
     ).toBeVisible();
   });
 
-  test("la Mini App propose les deux rubriques et les sept vues", async ({ page, context }) => {
+  test("la Mini App propose les deux rubriques et les onglets", async ({ page, context }) => {
     const email = `catalogue-mini-${Date.now()}@exemple.ci`;
     await ensureAccount(page, email, "MotDePasse123");
     const creation = await page.request.post("/api/shops", {
@@ -236,19 +314,31 @@ test.describe("Catalogue & stocks — rubriques", () => {
 
     await dialog.getByRole("button", { name: "Tout ouvrir" }).click();
 
-    // Les deux rubriques sont proposées.
-    await expect(dialog.getByRole("button", { name: "Produits & catalogue" })).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Gestion du stock" })).toBeVisible();
+    // Les deux rubriques sont proposées, comme liens.
+    await expect(dialog.getByRole("link", { name: "Produits & catalogue" })).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Gestion du stock" })).toBeVisible();
 
-    // Les sept vues sont accessibles.
+    // Les sept vues ne sont pas des entrées de menu : elles sont des onglets
+    // dans les pages.
     for (const vue of [...VUES_PRODUITS, ...VUES_STOCK]) {
       await expect(
-        dialog.getByRole("link", { name: vue.titre.replace(" de stock", ""), exact: true }),
-      ).toBeVisible({ timeout: 30_000 });
+        dialog.getByRole("link", { name: vue.onglet, exact: true }),
+      ).toHaveCount(0);
     }
+
+    // Et la page de la rubrique affiche bien ses onglets.
+    await dialog.getByRole("link", { name: "Produits & catalogue" }).click();
+    await expect(page).toHaveURL(/\/produits$/);
+    const barre = barreOnglets(page, "Produits & catalogue");
+    await expect(barre.getByRole("tab")).toHaveText([
+      "Produits",
+      "Catégories",
+      "Prix",
+      "Stocks",
+    ]);
   });
 
-  test("les rubriques restent lisibles dans les trois thèmes", async ({ page }) => {
+  test("les rubriques et les onglets restent lisibles dans les trois thèmes", async ({ page }) => {
     await preparer(page, "catalogue-themes");
 
     for (const theme of ["night", "light", "dark"] as const) {
@@ -259,13 +349,13 @@ test.describe("Catalogue & stocks — rubriques", () => {
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 
       const aside = page.locator("aside[aria-label='Navigation principale']");
-      await ouvrirModule(page, "Catalogue et stocks");
-      await ouvrirModule(page, "Produits & catalogue");
+      await expect(aside.getByRole("link", { name: "Produits & catalogue" })).toBeVisible();
+      await expect(aside.getByRole("link", { name: "Gestion du stock" })).toBeVisible();
 
-      // Les deux rubriques sont lisibles et le menu ne déborde pas.
-      await expect(aside.getByRole("button", { name: "Produits & catalogue" })).toBeVisible();
-      await expect(aside.getByRole("button", { name: "Gestion du stock" })).toBeVisible();
-      await expect(aside.getByRole("link", { name: "Prix", exact: true })).toBeVisible();
+      // Les onglets de la page sont lisibles et le menu ne déborde pas.
+      const barre = barreOnglets(page, "Produits & catalogue");
+      await expect(barre.getByRole("tab", { name: "Produits" })).toBeVisible();
+      await expect(barre.getByRole("tab", { name: "Stocks" })).toBeVisible();
 
       const debordement = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

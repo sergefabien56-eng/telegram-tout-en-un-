@@ -131,25 +131,39 @@ export const NAV_ITEMS: NavItem[] = [
 
 Le **même** fichier alimente le menu latéral (desktop), le menu compact (mobile) et la Mini App.
 
-#### 4.1.1 Rubriques de navigation (module → rubrique → vue)
+#### 4.1.1 Rubriques de navigation et onglets (module → rubrique → onglets)
 
-Un module peut regrouper ses vues sous des **rubriques**. Chaque rubrique porte un menu
-déroulant de ses vues ; chaque vue garde sa propre page, sa propre permission et son propre
-écran. Un choix de menu n'ouvre **jamais** un écran générique.
+Un module peut regrouper ses vues sous des **rubriques**. Dans le menu, une rubrique est une
+**entrée unique** (un lien) : elle mène à la page d'accueil de la rubrique et reste active sur
+toutes ses pages. Les vues qu'elle regroupe ne sont **pas** des entrées de menu : elles sont
+retrouvées **à l'intérieur de la page**, sous forme d'**onglets**. Il n'existe jamais de
+troisième niveau de menu déroulant.
 
 Le module **« Catalogue et stocks »** (section D) est structuré en deux rubriques :
 
-| Rubrique | Vues | Routes | Permission |
+| Rubrique | Onglets | Routes | Permission |
 |---|---|---|---|
 | **Produits & catalogue** | Produits, Catégories, Prix, Stocks | `/produits`, `/categories`, `/prix`, `/stocks` | `products:read` pour les trois premières, `inventory:read` pour Stocks |
 | **Gestion du stock** | Mouvements, Entrepôts, Inventaires | `/mouvements`, `/entrepots`, `/inventaires` | `inventory:read` |
 
 Règles :
 
-- une rubrique dont aucune vue n'est autorisée est **masquée** ;
-- la rubrique qui contient la page courante s'ouvre au premier affichage ;
-- « Tout ouvrir / Tout fermer » déplie les modules **et** leurs rubriques ;
+- une rubrique dont aucun onglet n'est autorisé est **masquée** ;
+- une rubrique reste visible dès qu'**un seul** de ses onglets est autorisé : sinon une vue
+  deviendrait introuvable ;
+- un module dont toutes les vues sont regroupées sous des rubriques n'est **pas** un menu
+  déroulant : c'est un **titre**, et ses rubriques sont **toujours visibles** — la structure ne
+  dépend d'aucune ouverture préalable ;
+- les onglets non autorisés ne sont **jamais** proposés : le filtrage se fait côté serveur ;
 - la structure est **identique** dans la barre latérale web et dans le tiroir de la Mini App.
+
+**Barre d'onglets** (dans la page, sous le titre) :
+
+- motif ARIA « tabs » : `role="tablist"`, `role="tab"`, `aria-selected`, `role="tabpanel"` ;
+- l'onglet courant porte `aria-current="page"` ;
+- au clavier, les flèches ← → parcourent les onglets, `Début` / `Fin` vont aux extrémités,
+  `Entrée` ouvre l'onglet — le focus lui revient après le changement de page ;
+- les onglets sont rendus côté serveur : leurs permissions sont déjà filtrées.
 
 Les sept vues restent **distinctes** et ne partagent aucun contenu générique :
 
@@ -164,7 +178,7 @@ Les sept vues restent **distinctes** et ne partagent aucun contenu générique :
 | Inventaires | quantité enregistrée comparée au comptage physique | un écart jamais appliqué automatiquement |
 
 **Règle de lecture des quantités** : une donnée absente s'affiche `—`, jamais `0`. Les
-quantités viennent de Jumia ; seule la saisie manuelle est locale. Un écart d'inventaire ne
+quantités viennent de Jumia ; seule la saisie manuelle est locale. Un écart d'inventaire n'est
 jamais corrigé automatiquement.
 
 ### 4.2 Menu latéral (Web desktop)

@@ -1,6 +1,7 @@
 /**
  * Contrôle de production : le module « Catalogue et stocks » expose bien
- * deux rubriques et sept vues, et chaque page répond 200 pour une session
+ * deux rubriques dans la barre latérale, les sept vues sont retrouvées en
+ * onglets dans les pages, et chaque page répond 200 pour une session
  * valide.
  *
  * Usage : node scripts/verif-catalogue-production.mjs [url]
@@ -12,13 +13,13 @@ const EMAIL = process.env.DEMO_EMAIL ?? "demo-captures@exemple.ci";
 const PASSWORD = process.env.DEMO_PASSWORD ?? "Captures2026!";
 
 const VUES = [
-  ["/produits", "Produits"],
-  ["/categories", "Catégories"],
-  ["/prix", "Prix"],
-  ["/stocks", "Stocks"],
-  ["/mouvements", "Mouvements de stock"],
-  ["/entrepots", "Entrepôts"],
-  ["/inventaires", "Inventaires"],
+  ["/produits", "Produits", "Produits & catalogue"],
+  ["/categories", "Catégories", "Produits & catalogue"],
+  ["/prix", "Prix", "Produits & catalogue"],
+  ["/stocks", "Stocks", "Produits & catalogue"],
+  ["/mouvements", "Mouvements de stock", "Gestion du stock"],
+  ["/entrepots", "Entrepôts", "Gestion du stock"],
+  ["/inventaires", "Inventaires", "Gestion du stock"],
 ];
 
 const browser = await chromium.launch();
@@ -42,11 +43,23 @@ for (const [chemin, titre] of VUES) {
 await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded" });
 await page.waitForLoadState("networkidle").catch(() => {});
 const aside = page.locator("aside[aria-label='Navigation principale']");
-const module = aside.getByRole("button", { name: "Catalogue et stocks" });
-if ((await module.getAttribute("aria-expanded")) !== "true") await module.click();
 for (const rubrique of ["Produits & catalogue", "Gestion du stock"]) {
-  const visible = await aside.getByRole("button", { name: rubrique }).isVisible();
-  console.log(visible ? "✅" : "❌", `rubrique « ${rubrique} »`);
+  const visible = await aside.getByRole("link", { name: rubrique, exact: true }).isVisible();
+  console.log(visible ? "✅" : "❌", `rubrique « ${rubrique} » visible`);
+}
+for (const vue of ["Produits", "Catégories", "Prix", "Stocks", "Mouvements", "Entrepôts", "Inventaires"]) {
+  const nb = await aside.getByRole("link", { name: vue, exact: true }).count();
+  console.log(nb === 0 ? "✅" : "❌", `vue « ${vue} » absente de la barre latérale`);
+}
+
+// Les onglets, dans les pages.
+for (const [chemin, , rubrique] of VUES) {
+  await page.goto(`${BASE}${chemin}`, { waitUntil: "domcontentloaded" });
+  await page.waitForLoadState("networkidle").catch(() => {});
+  const barre = page.getByRole("tablist", { name: `Onglets de ${rubrique}` });
+  const nb = await barre.getByRole("tab").count();
+  const actif = await barre.getByRole("tab", { selected: true }).innerText().catch(() => "");
+  console.log(nb > 0 && actif ? "✅" : "❌", chemin, `— ${nb} onglet(s) de « ${rubrique} », actif : ${actif || "aucun"}`);
 }
 
 await browser.close();

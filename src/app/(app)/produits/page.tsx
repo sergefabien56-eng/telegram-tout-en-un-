@@ -3,7 +3,9 @@ import { getSessionUser } from "@/lib/session";
 import { getShopAccess } from "@/lib/permissions";
 import { listProducts, listVariants } from "@/lib/catalog";
 import { CatalogSyncButton } from "@/components/catalog-sync-button";
+import { CatalogTabs } from "@/components/catalog-tabs";
 import { ExportButton } from "@/components/export-button";
+import { catalogTabsFor } from "@/lib/catalog-tabs";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -61,6 +63,10 @@ export default async function ProduitsPage() {
   );
   const knownStock = variants.some((row) => row.variant.stockGlobal !== null);
 
+  // Fil d'onglets de la rubrique « Produits & catalogue » : les sept vues du
+  // module se retrouvent ici, pas dans un sous-menu.
+  const { tabs } = await catalogTabsFor("/produits");
+
   return (
     <div className="space-y-6">
       <div>
@@ -77,99 +83,102 @@ export default async function ProduitsPage() {
         ) : null}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="card p-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Produits</p>
-          <p className="mt-3 text-3xl font-semibold text-night">{products.length}</p>
-          <p className="mt-1 text-xs text-muted">Ensembles produits enregistrés.</p>
-        </div>
-        <div className="card p-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Déclinaisons</p>
-          <p className="mt-3 text-3xl font-semibold text-night">{variants.length}</p>
-          <p className="mt-1 text-xs text-muted">SKU vendeur (tailles, couleurs…).</p>
-        </div>
-        <div className="card p-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Stock total</p>
-          <p className="mt-3 text-3xl font-semibold text-night">
-            {knownStock ? totalStock.toLocaleString("fr-FR") : "—"}
-          </p>
-          <p className="mt-1 text-xs text-muted">
-            {knownStock ? "Somme des stocks déclarés." : "Pas encore synchronisé."}
-          </p>
-        </div>
-      </div>
+      <CatalogTabs tabs={tabs} activeHref="/produits" label="Produits & catalogue">
 
-      <section className="card p-5">
-        <h2 className="text-sm font-semibold text-night">Synchronisation Jumia</h2>
-        <p className="mt-2 text-sm text-muted">
-          Catalogue et stocks lus chez Jumia (5 pages de 100 maximum, limites respectées), puis
-          enregistrés dans la base.
-        </p>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <ExportButton
-            href={`/api/shops/${shop.id}/produits/export`}
-            count={products.length}
-            label="Exporter le catalogue (CSV)"
-          />
-          <CatalogSyncButton shopId={shop.id} linked={Boolean(shop.remoteShopId)} />
-        </div>
-      </section>
-
-      <section className="card p-5">
-        <h2 className="text-sm font-semibold text-night">Catalogue enregistré</h2>
-        {products.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">
-            Aucun produit enregistré. Lancez la synchronisation ci-dessus : les produits proviennent
-            de Jumia, aucun n&apos;est inventé.
-          </p>
-        ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
-                  <th className="py-2 pr-3">Produit</th>
-                  <th className="py-2 pr-3">Marque</th>
-                  <th className="py-2 pr-3">Catégorie</th>
-                  <th className="py-2 pr-3">Statut</th>
-                  <th className="py-2 pr-3">Déclinaisons</th>
-                  <th className="py-2 text-right">Stock</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.map((product) => {
-                  const aggregate = byProduct.get(product.id);
-                  return (
-                    <tr key={product.id} className="border-b border-border last:border-0">
-                      <td
-                        className="max-w-[280px] truncate py-2.5 pr-3 text-night"
-                        title={product.name}
-                      >
-                        {product.name}
-                      </td>
-                      <td className="py-2.5 pr-3 text-muted">{product.brandName ?? "—"}</td>
-                      <td className="py-2.5 pr-3 text-muted">{product.categoryName ?? "—"}</td>
-                      <td className="py-2.5 pr-3">
-                        <span className="badge badge-neutral">{product.status ?? "—"}</span>
-                      </td>
-                      <td className="py-2.5 pr-3 text-muted">{aggregate?.count ?? 0}</td>
-                      <td className="py-2.5 text-right text-night">
-                        {aggregate?.stock === null || aggregate === undefined
-                          ? "—"
-                          : aggregate.stock.toLocaleString("fr-FR")}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="card p-5">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted">Produits</p>
+            <p className="mt-3 text-3xl font-semibold text-night">{products.length}</p>
+            <p className="mt-1 text-xs text-muted">Ensembles produits enregistrés.</p>
           </div>
-        )}
-        {products.length > 0 ? (
-          <p className="mt-3 text-xs text-muted">
-            Prix indicatifs et stocks sont portés par les déclinaisons — voir l&apos;écran Stocks.
+          <div className="card p-5">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted">Déclinaisons</p>
+            <p className="mt-3 text-3xl font-semibold text-night">{variants.length}</p>
+            <p className="mt-1 text-xs text-muted">SKU vendeur (tailles, couleurs…).</p>
+          </div>
+          <div className="card p-5">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted">Stock total</p>
+            <p className="mt-3 text-3xl font-semibold text-night">
+              {knownStock ? totalStock.toLocaleString("fr-FR") : "—"}
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              {knownStock ? "Somme des stocks déclarés." : "Pas encore synchronisé."}
+            </p>
+          </div>
+        </div>
+
+        <section className="card p-5">
+          <h2 className="text-sm font-semibold text-night">Synchronisation Jumia</h2>
+          <p className="mt-2 text-sm text-muted">
+            Catalogue et stocks lus chez Jumia (5 pages de 100 maximum, limites respectées), puis
+            enregistrés dans la base.
           </p>
-        ) : null}
-      </section>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <ExportButton
+              href={`/api/shops/${shop.id}/produits/export`}
+              count={products.length}
+              label="Exporter le catalogue (CSV)"
+            />
+            <CatalogSyncButton shopId={shop.id} linked={Boolean(shop.remoteShopId)} />
+          </div>
+        </section>
+
+        <section className="card p-5">
+          <h2 className="text-sm font-semibold text-night">Catalogue enregistré</h2>
+          {products.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">
+              Aucun produit enregistré. Lancez la synchronisation ci-dessus : les produits proviennent
+              de Jumia, aucun n&apos;est inventé.
+            </p>
+          ) : (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                    <th className="py-2 pr-3">Produit</th>
+                    <th className="py-2 pr-3">Marque</th>
+                    <th className="py-2 pr-3">Catégorie</th>
+                    <th className="py-2 pr-3">Statut</th>
+                    <th className="py-2 pr-3">Déclinaisons</th>
+                    <th className="py-2 text-right">Stock</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {products.map((product) => {
+                    const aggregate = byProduct.get(product.id);
+                    return (
+                      <tr key={product.id} className="border-b border-border last:border-0">
+                        <td
+                          className="max-w-[280px] truncate py-2.5 pr-3 text-night"
+                          title={product.name}
+                        >
+                          {product.name}
+                        </td>
+                        <td className="py-2.5 pr-3 text-muted">{product.brandName ?? "—"}</td>
+                        <td className="py-2.5 pr-3 text-muted">{product.categoryName ?? "—"}</td>
+                        <td className="py-2.5 pr-3">
+                          <span className="badge badge-neutral">{product.status ?? "—"}</span>
+                        </td>
+                        <td className="py-2.5 pr-3 text-muted">{aggregate?.count ?? 0}</td>
+                        <td className="py-2.5 text-right text-night">
+                          {aggregate?.stock === null || aggregate === undefined
+                            ? "—"
+                            : aggregate.stock.toLocaleString("fr-FR")}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {products.length > 0 ? (
+            <p className="mt-3 text-xs text-muted">
+              Prix indicatifs et stocks sont portés par les déclinaisons — voir l&apos;écran Stocks.
+            </p>
+          ) : null}
+        </section>
+      </CatalogTabs>
     </div>
   );
 }
