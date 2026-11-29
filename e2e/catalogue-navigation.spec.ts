@@ -334,6 +334,8 @@ test.describe("Catalogue & stocks — rubriques, menu déroulant et onglets", ()
     expect(creation.ok()).toBe(true);
     await login(page, email, "MotDePasse123");
     await context.addCookies([{ name: "teu_ui", value: "mini", domain: "localhost", path: "/" }]);
+    // Fenêtre étroite : c'est la largeur réelle de la Mini App sur Telegram.
+    await page.setViewportSize({ width: 420, height: 820 });
 
     await gotoSafely(page, "/dashboard");
     await page.waitForLoadState("networkidle");
@@ -367,6 +369,13 @@ test.describe("Catalogue & stocks — rubriques, menu déroulant et onglets", ()
       "Prix",
       "Stocks",
     ]);
+
+    // Le menu ouvert ne déborde pas la fenêtre étroite de Telegram.
+    const debordementMenu = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(debordementMenu, "débordement horizontal avec le menu ouvert dans la Mini App").toBeLessThanOrEqual(0);
+
     await menu(page).getByRole("menuitem", { name: "Stocks" }).click();
     await expect(page).toHaveURL(/\/stocks$/);
     await expect(page.getByRole("heading", { name: "Stocks", level: 1 })).toBeVisible();

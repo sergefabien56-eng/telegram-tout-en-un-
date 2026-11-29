@@ -70,7 +70,10 @@ for (const [chemin, , rubrique] of VUES) {
     await page.waitForTimeout(200);
     const menu = page.getByRole("menu", { name: "Choisir une vue de Produits & catalogue" });
     const entrees = await menu.getByRole("menuitem").allInnerTexts();
-    const actif = await menu.getByRole("menuitem", { current: "page" }).innerText().catch(() => "");
+    const actif = await menu
+      .locator('[aria-current="page"]')
+      .innerText()
+      .catch(() => "");
     console.log(
       entrees.length === 4 && actif ? "✅" : "❌",
       chemin,

@@ -50,4 +50,17 @@ await page.waitForTimeout(400);
 await page.screenshot({ path: `${OUT}/mini-catalogue-rubriques.png`, fullPage: false });
 console.log("📸 mini-catalogue-rubriques");
 
+// Le menu déroulant compact, ouvert dans la fenêtre étroite de Telegram :
+// il doit tenir dans la fenêtre, sans débordement.
+await dialog.getByRole("link", { name: "Produits & catalogue" }).click();
+await page.waitForURL(/\/produits$/, { timeout: 30_000 }).catch(() => {});
+await page.waitForLoadState("networkidle").catch(() => {});
+await page.getByRole("button", { name: /^Produits$/ }).click();
+await page.waitForTimeout(400);
+const debordement = await page.evaluate(
+  () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+);
+console.log(`📸 mini-catalogue-menu-ouvert (débordement : ${debordement}px)`);
+await page.screenshot({ path: `${OUT}/mini-catalogue-menu-ouvert.png`, fullPage: false });
+
 await browser.close();

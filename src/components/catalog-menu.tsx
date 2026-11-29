@@ -46,6 +46,7 @@ export function CatalogMenu({
   label: string;
 }) {
   const [ouvert, setOuvert] = useState(false);
+  const [aligneADroite, setAligneADroite] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const baseId = useId();
@@ -87,6 +88,28 @@ export function CatalogMenu({
     const index = items.findIndex((item) => item.href === currentHref);
     requestAnimationFrame(() => focuser(index >= 0 ? index : 0));
   }
+
+  /**
+   * Le menu ne doit jamais dépasser la fenêtre : dans la Mini App (Telegram),
+   * la colonne est étroite et un menu aligné à gauche débordait de quelques
+   * pixels. Le menu est donc recalé sur la droite du bouton dès qu'il ne
+   * tient pas dans la fenêtre.
+   */
+  useEffect(() => {
+    if (!ouvert) {
+      setAligneADroite(false);
+      return;
+    }
+    function caler() {
+      const menu = menuRef.current;
+      if (!menu) return;
+      const bord = menu.getBoundingClientRect();
+      setAligneADroite(bord.right > window.innerWidth - 8);
+    }
+    caler();
+    window.addEventListener("resize", caler);
+    return () => window.removeEventListener("resize", caler);
+  }, [ouvert]);
 
   function fermer(rendreFocus: boolean) {
     setOuvert(false);
@@ -167,7 +190,9 @@ export function CatalogMenu({
             role="menu"
             aria-label={`Choisir une vue de ${label}`}
             onKeyDown={onMenuKeyDown}
-            className="absolute left-0 z-30 mt-1 w-56 overflow-hidden rounded-xl border border-border bg-card p-1 shadow-lg"
+            className={`absolute z-30 mt-1 w-56 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-card p-1 shadow-lg ${
+              aligneADroite ? "right-0" : "left-0"
+            }`}
           >
             {items.map((item) => {
               const actif = item.href === currentHref;

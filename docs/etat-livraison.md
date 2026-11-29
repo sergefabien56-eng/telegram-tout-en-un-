@@ -801,6 +801,19 @@ plateforme.
   `aria-selected`, `role="tabpanel"`, `aria-current="page"` ; flèches ← →, `Début` / `Fin`,
   `Entrée` pour ouvrir.
 
+### Correctif : le menu ne déborde plus la fenêtre Telegram
+
+Le menu déroulant, ouvert dans la fenêtre étroite de la Mini App (390–420 px),
+dépassait la largeur de l'écran de quelques pixels : le document devenait
+défilable horizontalement. Le menu est désormais **recalé sur la droite du
+bouton** dès qu'il ne tient pas dans la fenêtre, et sa largeur est plafonnée à
+`calc(100vw - 2rem)`.
+
+Le test E2E de la Mini App joue désormais dans une fenêtre de **420 × 820 px** et
+vérifie qu'**aucun débordement horizontal** n'apparaît, **menu ouvert**. Le
+correctif a été validé en réexécutant ce test **sans** lui : il échouait alors
+avec 8 px de débordement.
+
 ### Tests
 
 | Suite | Commande | Résultat |
@@ -844,7 +857,9 @@ thème sombre : le menu déroulant et les onglets y passent sans violation.
 | « Gestion du stock » | 3 onglets internes | **3/3** |
 | Pages protégées sans session | 307 vers `/login` | **conforme** (les sept) |
 
-Contrôle reproductible : `node scripts/verif-catalogue-production.mjs`.
+Contrôle reproductible : `node scripts/verif-catalogue-production.mjs`,
+`node scripts/verif-menu-clavier-production.mjs` (parcours au clavier) et
+`node scripts/verif-mini-catalogue-production.mjs` (tiroir Telegram).
 
 ### Précision sur les solutions intermédiaires écartées
 
