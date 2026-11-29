@@ -4,28 +4,37 @@ import { ensureAccount, gotoSafely, login } from "./helpers/auth";
 /**
  * Restructuration du module « Catalogue et stocks ».
  *
- * La sidebar ne montre plus sept entrées à plat : elle montre **deux
+ * La barre latérale ne montre plus sept entrées à plat : elle montre **deux
  * rubriques** — « Produits & catalogue » et « Gestion du stock » — et
- * **rien d'autre**. Les sept vues sont retrouvées **dans la page**, sous
- * forme d'onglets : il n'y a pas de troisième niveau de menu.
+ * **rien d'autre**.
+ *
+ * Dans la page, chaque rubrique a sa présentation :
+ *
+ * - « Produits & catalogue » : un **menu déroulant compact** (Produits,
+ *   Catégories, Prix, Stocks). Chaque entrée mène à la **vraie** vue, avec
+ *   son contenu et ses actions ;
+ * - « Gestion du stock » : des **onglets internes** (Mouvements, Entrepôts,
+ *   Inventaires), présentés ainsi dans la maquette.
  *
  * Ces tests vérifient :
  *
- * 1. la structure exacte de la sidebar (deux rubriques, aucune vue à plat) ;
- * 2. que les sept vues sont bien retrouvées, en onglets, dans les pages ;
- * 3. que chaque vue affiche **son propre** contenu, pas un écran générique ;
- * 4. que les données Jumia sont distinguées des saisies locales, et qu'une
+ * 1. la structure exacte de la barre latérale (deux rubriques, aucune vue à plat) ;
+ * 2. le menu déroulant compact et son passage aux quatre vraies vues ;
+ * 3. les onglets internes de « Gestion du stock » ;
+ * 4. la **navigation au clavier** du menu (ouverture, parcours, activation,
+ *    fermeture par Échap) ;
+ * 5. que chaque vue affiche **son propre** contenu, pas un écran générique ;
+ * 6. que les données Jumia sont distinguées des saisies locales, et qu'une
  *    donnée absente s'affiche « — » (jamais 0) ;
- * 5. la navigation au clavier entre onglets ;
- * 6. la même structure dans le tiroir de la Mini App ;
- * 7. la lisibilité dans les trois thèmes.
+ * 7. le même comportement dans le tiroir de la Mini App (Telegram) ;
+ * 8. la lisibilité dans les trois thèmes.
  */
 
 const VUES_PRODUITS = [
-  { href: "/produits", titre: "Produits", onglet: "Produits" },
-  { href: "/categories", titre: "Catégories", onglet: "Catégories" },
-  { href: "/prix", titre: "Prix", onglet: "Prix" },
-  { href: "/stocks", titre: "Stocks", onglet: "Stocks" },
+  { href: "/produits", titre: "Produits", vue: "Produits" },
+  { href: "/categories", titre: "Catégories", vue: "Catégories" },
+  { href: "/prix", titre: "Prix", vue: "Prix" },
+  { href: "/stocks", titre: "Stocks", vue: "Stocks" },
 ] as const;
 
 const VUES_STOCK = [
@@ -65,12 +74,22 @@ async function titres(page: Page): Promise<string> {
   return (await page.locator("h1, h2").allInnerTexts()).join(" | ");
 }
 
-/** Barre d'onglets d'une rubrique, dans la page. */
+/** Bouton du menu déroulant compact de « Produits & catalogue ». */
+function boutonMenu(page: Page, vue: string) {
+  return page.getByRole("button", { name: vue, exact: true });
+}
+
+/** Menu déroulant compact de « Produits & catalogue ». */
+function menu(page: Page) {
+  return page.getByRole("menu", { name: "Choisir une vue de Produits & catalogue" });
+}
+
+/** Barre d'onglets de « Gestion du stock ». */
 function barreOnglets(page: Page, rubrique: string) {
   return page.getByRole("tablist", { name: `Onglets de ${rubrique}` });
 }
 
-test.describe("Catalogue & stocks — rubriques et onglets", () => {
+test.describe("Catalogue & stocks — rubriques, menu déroulant et onglets", () => {
   test("la sidebar montre deux rubriques et aucune vue à plat", async ({ page }) => {
     await preparer(page, "catalogue-nav");
 
@@ -85,10 +104,10 @@ test.describe("Catalogue & stocks — rubriques et onglets", () => {
     await expect(aside.getByRole("link", { name: "Gestion du stock" })).toBeVisible();
 
     // Aucune des sept vues n'est une entrée de menu : elles sont dans les
-    // onglets des pages.
+    // pages.
     for (const vue of [...VUES_PRODUITS, ...VUES_STOCK]) {
       await expect(
-        aside.getByRole("link", { name: vue.onglet, exact: true }),
+        aside.getByRole("link", { name: vue.titre.replace(" de stock", ""), exact: true }),
       ).toHaveCount(0);
     }
 
@@ -122,92 +141,33 @@ test.describe("Catalogue & stocks — rubriques et onglets", () => {
     ).toHaveAttribute("aria-current", "page");
   });
 
-  test("les sept vues sont retrouvées en onglets dans les pages", async ({ page }) => {
-    await preparer(page, "catalogue-onglets");
+  test("le menu déroulant compact mène aux quatre vraies vues", async ({ page }) => {
+    await preparer(page, "catalogue-menu");
 
-    // Rubrique « Produits & catalogue » : quatre onglets.
     await gotoSafely(page, "/produits");
     await page.waitForLoadState("networkidle");
-    const barreCatalogue = barreOnglets(page, "Produits & catalogue");
-    await expect(barreCatalogue).toBeVisible();
-    await expect(barreCatalogue.getByRole("tab")).toHaveText([
+
+    // Le menu est fermé au départ : la page n'affiche qu'un bouton compact.
+    await expect(menu(page)).toHaveCount(0);
+    await expect(boutonMenu(page, "Produits")).toBeVisible();
+    await expect(boutonMenu(page, "Produits")).toHaveAttribute("aria-expanded", "false");
+
+    // Ouvert : les quatre vues de la rubrique, et la vue courante marquée.
+    await boutonMenu(page, "Produits").click();
+    await expect(menu(page)).toBeVisible();
+    await expect(menu(page).getByRole("menuitem")).toHaveText([
       "Produits",
       "Catégories",
       "Prix",
       "Stocks",
     ]);
-    await expect(barreCatalogue.getByRole("tab", { name: "Produits" })).toHaveAttribute(
-      "aria-selected",
-      "true",
+    await expect(menu(page).getByRole("menuitem", { name: "Produits" })).toHaveAttribute(
+      "aria-current",
+      "page",
     );
 
-    // Rubrique « Gestion du stock » : trois onglets.
-    await gotoSafely(page, "/mouvements");
-    await page.waitForLoadState("networkidle");
-    const barreStock = barreOnglets(page, "Gestion du stock");
-    await expect(barreStock).toBeVisible();
-    await expect(barreStock.getByRole("tab")).toHaveText([
-      "Mouvements",
-      "Entrepôts",
-      "Inventaires",
-    ]);
-    await expect(barreStock.getByRole("tab", { name: "Mouvements" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-
-    // Les onglets mènent à la bonne route.
-    await barreStock.getByRole("tab", { name: "Entrepôts" }).click();
-    await expect(page).toHaveURL(/\/entrepots$/);
-    await expect(barreStock.getByRole("tab", { name: "Entrepôts" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-  });
-
-  test("les onglets se parcourent au clavier", async ({ page }) => {
-    await preparer(page, "catalogue-clavier");
-
-    await gotoSafely(page, "/produits");
-    await page.waitForLoadState("networkidle");
-
-    const ongletProduits = barreOnglets(page, "Produits & catalogue").getByRole("tab", {
-      name: "Produits",
-    });
-    await ongletProduits.focus();
-    await expect(ongletProduits).toBeFocused();
-
-    // Flèche droite : l'onglet suivant est mis en avant (sans changer de
-    // page : c'est `Entrée` qui ouvre l'onglet).
-    await page.keyboard.press("ArrowRight");
-    const ongletCategories = barreOnglets(page, "Produits & catalogue").getByRole("tab", {
-      name: "Catégories",
-    });
-    await expect(ongletCategories).toBeFocused();
-    await expect(page).toHaveURL(/\/produits$/);
-
-    // `Entrée` ouvre l'onglet, qui devient l'onglet actif.
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/categories$/);
-    await expect(
-      barreOnglets(page, "Produits & catalogue").getByRole("tab", { name: "Catégories" }),
-    ).toHaveAttribute("aria-selected", "true");
-    // Le focus revient sur l'onglet ouvert : la navigation au clavier se
-    // poursuit sans reprendre au début.
-    await expect(
-      barreOnglets(page, "Produits & catalogue").getByRole("tab", { name: "Catégories" }),
-    ).toBeFocused();
-
-    // Flèche gauche : on revient en arrière.
-    await page.keyboard.press("ArrowLeft");
-    await expect(
-      barreOnglets(page, "Produits & catalogue").getByRole("tab", { name: "Produits" }),
-    ).toBeFocused();
-  });
-
-  test("chaque vue de « Produits & catalogue » affiche son propre contenu", async ({ page }) => {
-    await preparer(page, "catalogue-vues");
-
+    // Chaque entrée mène à la **vraie** vue : sa route, son titre, son
+    // contenu propre.
     const signatures = new Set<string>();
     for (const vue of VUES_PRODUITS) {
       await gotoSafely(page, vue.href);
@@ -215,13 +175,79 @@ test.describe("Catalogue & stocks — rubriques et onglets", () => {
       await expect(page.getByRole("heading", { name: vue.titre, level: 1 })).toBeVisible({
         timeout: 30_000,
       });
+      // Le bouton du menu porte le nom de la vue affichée.
+      await expect(boutonMenu(page, vue.vue)).toBeVisible();
       const signature = await titres(page);
       expect(signature.length, `${vue.href} doit avoir un contenu`).toBeGreaterThan(0);
       signatures.add(signature);
     }
-
     // Aucun écran n'est la copie d'un autre.
     expect(signatures.size).toBe(VUES_PRODUITS.length);
+  });
+
+  test("le menu déroulant se parcourt au clavier", async ({ page }) => {
+    await preparer(page, "catalogue-clavier");
+
+    await gotoSafely(page, "/produits");
+    await page.waitForLoadState("networkidle");
+
+    // Le bouton s'atteint au clavier et s'ouvre.
+    const declencheur = boutonMenu(page, "Produits");
+    await declencheur.focus();
+    await expect(declencheur).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(menu(page)).toBeVisible();
+
+    // Le focus entre dans le menu, sur la vue affichée.
+    await expect(menu(page).getByRole("menuitem", { name: "Produits" })).toBeFocused();
+
+    // Flèche bas : l'entrée suivante est mise en avant.
+    await page.keyboard.press("ArrowDown");
+    await expect(menu(page).getByRole("menuitem", { name: "Catégories" })).toBeFocused();
+
+    // Entrée : la vraie vue s'affiche, avec son propre contenu.
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/categories$/);
+    await expect(page.getByRole("heading", { name: "Catégories", level: 1 })).toBeVisible();
+    await expect(boutonMenu(page, "Catégories")).toBeVisible();
+
+    // Échap : le menu se referme et le focus revient au bouton.
+    await page.keyboard.press("Enter");
+    await expect(menu(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu(page)).toHaveCount(0);
+    await expect(boutonMenu(page, "Catégories")).toBeFocused();
+  });
+
+  test("« Gestion du stock » garde ses onglets internes", async ({ page }) => {
+    await preparer(page, "stock-onglets");
+
+    await gotoSafely(page, "/mouvements");
+    await page.waitForLoadState("networkidle");
+
+    // Trois onglets, pas de menu déroulant.
+    const barre = barreOnglets(page, "Gestion du stock");
+    await expect(barre).toBeVisible();
+    await expect(barre.getByRole("tab")).toHaveText([
+      "Mouvements",
+      "Entrepôts",
+      "Inventaires",
+    ]);
+    await expect(barre.getByRole("tab", { name: "Mouvements" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(
+      page.getByRole("menu", { name: "Choisir une vue de Gestion du stock" }),
+    ).toHaveCount(0);
+
+    // Les onglets mènent à la bonne route.
+    await barre.getByRole("tab", { name: "Entrepôts" }).click();
+    await expect(page).toHaveURL(/\/entrepots$/);
+    await expect(barre.getByRole("tab", { name: "Entrepôts" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   test("chaque vue de « Gestion du stock » affiche son propre contenu", async ({ page }) => {
@@ -290,7 +316,10 @@ test.describe("Catalogue & stocks — rubriques et onglets", () => {
     ).toBeVisible();
   });
 
-  test("la Mini App propose les deux rubriques et les onglets", async ({ page, context }) => {
+  test("la Mini App propose les deux rubriques, le menu et les onglets", async ({
+    page,
+    context,
+  }) => {
     const email = `catalogue-mini-${Date.now()}@exemple.ci`;
     await ensureAccount(page, email, "MotDePasse123");
     const creation = await page.request.post("/api/shops", {
@@ -318,27 +347,48 @@ test.describe("Catalogue & stocks — rubriques et onglets", () => {
     await expect(dialog.getByRole("link", { name: "Produits & catalogue" })).toBeVisible();
     await expect(dialog.getByRole("link", { name: "Gestion du stock" })).toBeVisible();
 
-    // Les sept vues ne sont pas des entrées de menu : elles sont des onglets
-    // dans les pages.
+    // Les sept vues ne sont pas des entrées de menu : elles sont dans les
+    // pages.
     for (const vue of [...VUES_PRODUITS, ...VUES_STOCK]) {
       await expect(
-        dialog.getByRole("link", { name: vue.onglet, exact: true }),
+        dialog.getByRole("link", { name: vue.titre.replace(" de stock", ""), exact: true }),
       ).toHaveCount(0);
     }
 
-    // Et la page de la rubrique affiche bien ses onglets.
+    // Dans la page : le menu déroulant compact fonctionne aussi dans le
+    // tiroir Telegram.
     await dialog.getByRole("link", { name: "Produits & catalogue" }).click();
     await expect(page).toHaveURL(/\/produits$/);
-    const barre = barreOnglets(page, "Produits & catalogue");
-    await expect(barre.getByRole("tab")).toHaveText([
+    await boutonMenu(page, "Produits").click();
+    await expect(menu(page)).toBeVisible();
+    await expect(menu(page).getByRole("menuitem")).toHaveText([
       "Produits",
       "Catégories",
       "Prix",
       "Stocks",
     ]);
+    await menu(page).getByRole("menuitem", { name: "Stocks" }).click();
+    await expect(page).toHaveURL(/\/stocks$/);
+    await expect(page.getByRole("heading", { name: "Stocks", level: 1 })).toBeVisible();
+
+    // « Gestion du stock » : les onglets internes, eux aussi.
+    await gotoSafely(page, "/mouvements");
+    await page.waitForLoadState("networkidle");
+    const barre = barreOnglets(page, "Gestion du stock");
+    await expect(barre.getByRole("tab")).toHaveText([
+      "Mouvements",
+      "Entrepôts",
+      "Inventaires",
+    ]);
+
+    // Aucun débordement horizontal dans la fenêtre Telegram.
+    const debordement = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(debordement).toBeLessThanOrEqual(0);
   });
 
-  test("les rubriques et les onglets restent lisibles dans les trois thèmes", async ({ page }) => {
+  test("le menu et les onglets restent lisibles dans les trois thèmes", async ({ page }) => {
     await preparer(page, "catalogue-themes");
 
     for (const theme of ["night", "light", "dark"] as const) {
@@ -352,10 +402,20 @@ test.describe("Catalogue & stocks — rubriques et onglets", () => {
       await expect(aside.getByRole("link", { name: "Produits & catalogue" })).toBeVisible();
       await expect(aside.getByRole("link", { name: "Gestion du stock" })).toBeVisible();
 
-      // Les onglets de la page sont lisibles et le menu ne déborde pas.
-      const barre = barreOnglets(page, "Produits & catalogue");
-      await expect(barre.getByRole("tab", { name: "Produits" })).toBeVisible();
-      await expect(barre.getByRole("tab", { name: "Stocks" })).toBeVisible();
+      // Le menu déroulant est lisible, ouvert comme fermé.
+      await expect(boutonMenu(page, "Produits")).toBeVisible();
+      await boutonMenu(page, "Produits").click();
+      await expect(menu(page)).toBeVisible();
+      await expect(menu(page).getByRole("menuitem", { name: "Catégories" })).toBeVisible();
+      await page.keyboard.press("Escape");
+
+      // Les onglets de « Gestion du stock » aussi.
+      await gotoSafely(page, "/mouvements");
+      await page.waitForLoadState("networkidle");
+      await expect(barreOnglets(page, "Gestion du stock").getByRole("tab", { name: "Stocks" })).toHaveCount(0);
+      await expect(
+        barreOnglets(page, "Gestion du stock").getByRole("tab", { name: "Entrepôts" }),
+      ).toBeVisible();
 
       const debordement = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

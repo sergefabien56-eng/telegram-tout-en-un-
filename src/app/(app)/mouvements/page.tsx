@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { StockOriginNote, UnavailableState } from "@/components/stock-view";
 import { CatalogTabs } from "@/components/catalog-tabs";
-import { catalogTabsFor } from "@/lib/catalog-tabs";
+import { catalogNavFor } from "@/lib/catalog-nav";
 import { getSessionUser } from "@/lib/session";
 import { anciennete, readStockContext } from "@/lib/stock-view";
 
@@ -49,7 +49,7 @@ export default async function MouvementsPage() {
   const { shop, rows, known, unknown, lastReadingAt, linked } = context;
 
   // Fil d'onglets de la rubrique « Gestion du stock ».
-  const { tabs } = await catalogTabsFor("/mouvements");
+  const { vues } = await catalogNavFor("/mouvements");
 
   return (
     <div className="space-y-6">
@@ -58,7 +58,7 @@ export default async function MouvementsPage() {
         description="Quand une quantité a été relevée, et par qui. Un mouvement, c'est une variation de stock et sa cause : ici, seule la dernière lecture est conservée."
       />
 
-      <CatalogTabs tabs={tabs} activeHref="/mouvements" label="Gestion du stock">
+      <CatalogTabs tabs={vues} activeHref="/mouvements" label="Gestion du stock">
 
         <Section
           title="Source des relevés"

@@ -1,8 +1,9 @@
 /**
  * Contrôle de production : le module « Catalogue et stocks » expose bien
- * deux rubriques dans la barre latérale, les sept vues sont retrouvées en
- * onglets dans les pages, et chaque page répond 200 pour une session
- * valide.
+ * deux rubriques dans la barre latérale, les sept vues sont retrouvées dans
+ * les pages (menu déroulant compact pour « Produits & catalogue », onglets
+ * internes pour « Gestion du stock »), et chaque page répond 200 pour une
+ * session valide.
  *
  * Usage : node scripts/verif-catalogue-production.mjs [url]
  */
@@ -52,14 +53,40 @@ for (const vue of ["Produits", "Catégories", "Prix", "Stocks", "Mouvements", "E
   console.log(nb === 0 ? "✅" : "❌", `vue « ${vue} » absente de la barre latérale`);
 }
 
-// Les onglets, dans les pages.
+// Dans les pages : menu déroulant compact pour « Produits & catalogue »,
+// onglets internes pour « Gestion du stock ».
 for (const [chemin, , rubrique] of VUES) {
   await page.goto(`${BASE}${chemin}`, { waitUntil: "domcontentloaded" });
   await page.waitForLoadState("networkidle").catch(() => {});
-  const barre = page.getByRole("tablist", { name: `Onglets de ${rubrique}` });
-  const nb = await barre.getByRole("tab").count();
-  const actif = await barre.getByRole("tab", { selected: true }).innerText().catch(() => "");
-  console.log(nb > 0 && actif ? "✅" : "❌", chemin, `— ${nb} onglet(s) de « ${rubrique} », actif : ${actif || "aucun"}`);
+
+  if (rubrique === "Produits & catalogue") {
+    const declencheur = page.getByRole("button", { name: /Produits|Catégories|Prix|Stocks/, exact: true });
+    const nb = await declencheur.count();
+    if (nb !== 1) {
+      console.log("❌", chemin, "— menu déroulant compact absent");
+      continue;
+    }
+    await declencheur.click();
+    await page.waitForTimeout(200);
+    const menu = page.getByRole("menu", { name: "Choisir une vue de Produits & catalogue" });
+    const entrees = await menu.getByRole("menuitem").allInnerTexts();
+    const actif = await menu.getByRole("menuitem", { current: "page" }).innerText().catch(() => "");
+    console.log(
+      entrees.length === 4 && actif ? "✅" : "❌",
+      chemin,
+      `— menu déroulant : ${entrees.join(" | ")} (vue affichée : ${actif || "aucune"})`,
+    );
+    await page.keyboard.press("Escape");
+  } else {
+    const barre = page.getByRole("tablist", { name: "Onglets de Gestion du stock" });
+    const nb = await barre.getByRole("tab").count();
+    const actif = await barre.getByRole("tab", { selected: true }).innerText().catch(() => "");
+    console.log(
+      nb === 3 && actif ? "✅" : "❌",
+      chemin,
+      `— onglets : ${(await barre.getByRole("tab").allInnerTexts()).join(" | ")} (onglet actif : ${actif || "aucun"})`,
+    );
+  }
 }
 
 await browser.close();

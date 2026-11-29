@@ -1,7 +1,7 @@
 import { ShopSelect } from "@/components/shop-select";
 import { ScopeNotice } from "@/components/scope-notice";
-import { CatalogTabs } from "@/components/catalog-tabs";
-import { catalogTabsFor } from "@/lib/catalog-tabs";
+import { CatalogMenu } from "@/components/catalog-menu";
+import { catalogNavFor } from "@/lib/catalog-nav";
 import { listCategories } from "@/lib/insights";
 import { isRefusedScope, readSearchValues, resolveShopIds } from "@/lib/order-access";
 import { scopedShops } from "@/lib/shop-scope";
@@ -46,7 +46,7 @@ export default async function CategoriesPage({
   const rows = await listCategories(shopIds);
 
   // Fil d'onglets de la rubrique « Produits & catalogue ».
-  const { tabs } = await catalogTabsFor("/categories");
+  const { vues } = await catalogNavFor("/categories");
 
   return (
     <div className="space-y-6">
@@ -57,7 +57,8 @@ export default async function CategoriesPage({
         </p>
       </div>
 
-      <CatalogTabs tabs={tabs} activeHref="/categories" label="Produits & catalogue">
+      <CatalogMenu items={vues} currentHref="/categories" label="Produits & catalogue" />
+      <div className="space-y-6">
 
         <section className="card flex items-end justify-between gap-3 p-5">
           <ShopSelect
@@ -104,7 +105,7 @@ export default async function CategoriesPage({
             </div>
           )}
         </section>
-      </CatalogTabs>
+      </div>
     </div>
   );
 }

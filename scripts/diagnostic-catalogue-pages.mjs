@@ -1,9 +1,9 @@
 /**
  * Diagnostic : ce que voit un utilisateur **déjà sur une page** du module.
  *
- * Sur /produits comme sur /mouvements, la barre d'onglets doit être là, avec
- * l'onglet de la page courante actif : c'est ce qui fait que la nouvelle
- * structure est visible sans rien cliquer.
+ * Sur /produits, le menu déroulant compact doit être là ; sur /mouvements,
+ * les onglets internes. C'est ce qui fait que la nouvelle structure est
+ * visible sans rien cliquer.
  *
  * Usage : node scripts/diagnostic-catalogue-pages.mjs [url] [capture]
  */
@@ -35,14 +35,23 @@ for (const chemin of ["/produits", "/mouvements"]) {
     console.log(`  lien « ${l} » à plat :`, nb, nb === 0 ? "✅ absent" : "❌ présent");
   }
 
-  // La barre d'onglets de la page.
-  const barres = page.getByRole("tablist");
-  const nbBarres = await barres.count();
-  console.log("  barres d'onglets :", nbBarres, nbBarres === 1 ? "✅" : "❌");
-  if (nbBarres > 0) {
-    const barre = barres.first();
-    console.log("  libellé :", await barre.getAttribute("aria-label"));
-    console.log("  onglets :", (await barre.getByRole("tab").allInnerTexts()).join(" | "));
+  // « Produits & catalogue » : menu déroulant compact.
+  const declencheur = page.getByRole("button", { name: /Produits|Catégories|Prix|Stocks/, exact: true });
+  const nbDeclencheurs = await declencheur.count();
+  console.log("  bouton du menu déroulant :", nbDeclencheurs, nbDeclencheurs === 1 ? "✅" : "❌");
+  if (nbDeclencheurs === 1) {
+    await declencheur.click();
+    await page.waitForTimeout(250);
+    const menu = page.getByRole("menu");
+    console.log("  menu ouvert :", (await menu.count()) === 1 ? "✅" : "❌");
+    console.log("  entrées :", (await menu.getByRole("menuitem").allInnerTexts()).join(" | "));
+    await page.keyboard.press("Escape");
+  }
+
+  // « Gestion du stock » : onglets internes.
+  const barre = page.getByRole("tablist", { name: "Onglets de Gestion du stock" });
+  if (await barre.count()) {
+    console.log("  barre d'onglets :", (await barre.getByRole("tab").allInnerTexts()).join(" | "));
     console.log(
       "  onglet actif :",
       await barre.getByRole("tab", { selected: true }).innerText().catch(() => "aucun"),

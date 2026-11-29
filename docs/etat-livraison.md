@@ -718,44 +718,55 @@ l'adresse capitalisée (`Sergefabien56-Eng`) passe et reçoit un simple avis
 
 ---
 
-## Catalogue & stocks : deux rubriques, sept vues en onglets — 22/11/2026
+## Catalogue & stocks : deux rubriques, menu déroulant et onglets — 22/11/2026
 
 ### Ce qui a changé
 
 Le module **« Catalogue et stocks »** (section D) n'affiche plus sept entrées à plat : il
-affiche **deux rubriques**, et **rien d'autre**. Les sept vues sont retrouvées **à
-l'intérieur des pages**, sous forme d'**onglets** — il n'y a **pas** de troisième niveau de
-menu déroulant.
+affiche **deux rubriques**, et **rien d'autre**. Les sept vues sont retrouvées **dans les
+pages**.
 
-| Rubrique | Onglets | Routes | Permission |
-| --- | --- | --- | --- |
-| **Produits & catalogue** | Produits, Catégories, Prix, Stocks | `/produits`, `/categories`, `/prix`, `/stocks` | `products:read` (×3), `inventory:read` (Stocks) |
-| **Gestion du stock** | Mouvements, Entrepôts, Inventaires | `/mouvements`, `/entrepots`, `/inventaires` | `inventory:read` |
+| Rubrique | Présentation dans la page | Vues | Routes | Permission |
+| --- | --- | --- | --- | --- |
+| **Produits & catalogue** | **menu déroulant compact** | Produits, Catégories, Prix, Stocks | `/produits`, `/categories`, `/prix`, `/stocks` | `products:read` (×3), `inventory:read` (Stocks) |
+| **Gestion du stock** | **onglets internes** | Mouvements, Entrepôts, Inventaires | `/mouvements`, `/entrepots`, `/inventaires` | `inventory:read` |
 
 Dans la barre latérale (web) comme dans le tiroir (Mini App), le module **« Catalogue et
 stocks »** est un **titre** — pas un menu déroulant — et ses deux rubriques sont
 **toujours visibles** : la structure ne dépend d'aucune ouverture préalable. Une rubrique
 mène à la page d'accueil de sa rubrique et reste active sur toutes ses pages.
 
+**Le menu déroulant compact** (« Produits & catalogue ») : un bouton compact porte le nom de
+la vue affichée ; il ouvre un menu court avec les quatre vues de la rubrique. Chaque entrée
+est un **lien vers la vraie page** : le menu ne fabrique aucun écran générique, il mène à
+la vue réelle, avec son contenu et ses actions.
+
+**Les onglets internes** (« Gestion du stock ») sont conservés tels quels, conformément à la
+maquette : Mouvements, Entrepôts et Inventaires restent des onglets, pas un menu déroulant.
+
 **Correspondance ancien accès → nouvelle destination** (rien n'est perdu) :
 
 | Ancien accès | Nouvelle destination |
 | --- | --- |
-| Produits | Produits & catalogue → onglet Produits (`/produits`) |
-| Catégories | Produits & catalogue → onglet Catégories (`/categories`) |
-| Prix | Produits & catalogue → onglet Prix (`/prix`) |
-| Stocks | Produits & catalogue → onglet Stocks (`/stocks`) |
+| Produits | Produits & catalogue → Produits (`/produits`) |
+| Catégories | Produits & catalogue → Catégories (`/categories`) |
+| Prix | Produits & catalogue → Prix (`/prix`) |
+| Stocks | Produits & catalogue → Stocks (`/stocks`) |
 | Mouvements | Gestion du stock → onglet Mouvements (`/mouvements`) |
 | Entrepôts | Gestion du stock → onglet Entrepôts (`/entrepots`) |
 | Inventaires | Gestion du stock → onglet Inventaires (`/inventaires`) |
 
+Le mode de présentation de chaque rubrique est écrit **une seule fois**, dans
+`navigation.config.ts` (`CATALOG_RUBRIQUE_MODES`) : les pages le lisent, elles ne le
+redéfinissent pas.
+
 ### Ce qui n'a pas changé
 
-- **Routes** : les sept adresses sont inchangées.
+- **Routes** : les sept adresses sont inchangées, et restent directement accessibles.
 - **Permissions** : `products:read` pour Produits, Catégories et Prix ; `inventory:read`
   pour Stocks, Mouvements, Entrepôts et Inventaires. Le contrôle reste **côté serveur**
-  (les pages renvoient un refus explicite si la permission manque) ; les onglets non
-  autorisés ne sont jamais proposés.
+  (les pages renvoient un refus explicite si la permission manque) ; une vue non autorisée
+  n'est jamais proposée dans le menu ni dans les onglets.
 - **Données** : aucune table, aucune API distante et aucun flux n'ont été ajoutés. Les
   trois vues de « Gestion du stock » lisent **les mêmes faits** que l'écran Stocks :
   `productVariants.stockGlobal` et `stockUpdatedAt`, mis à jour par `GET /catalog/stock`.
@@ -764,16 +775,6 @@ mène à la page d'accueil de sa rubrique et reste active sur toutes ses pages.
   parcours n'a été créé.
 - **Actions** : l'export CSV des stocks (`/api/shops/[id]/stocks/export`, permission
   `inventory:read`, audit) est inchangé.
-
-### La barre d'onglets
-
-Chaque page du module affiche, sous son titre, la barre d'onglets de sa rubrique :
-
-- motif ARIA « tabs » : `role="tablist"`, `role="tab"`, `aria-selected`, `role="tabpanel"` ;
-- l'onglet courant porte `aria-selected="true"` et `aria-current="page"` ;
-- au clavier, `←` et `→` parcourent les onglets, `Début` / `Fin` vont aux extrémités,
-  `Entrée` ouvre l'onglet — et le focus lui revient après le changement de page ;
-- les onglets sont rendus **côté serveur** : le filtrage par permission est déjà fait.
 
 ### Ce que chaque écran dit, et ce qu'il ne dit pas
 
@@ -788,12 +789,24 @@ Sur l'écran Prix, les colonnes **« Prix (Jumia) »** et **« Promo (Jumia) »*
 de **« Prix d'achat (saisie) »**, qui reste une saisie manuelle — rien n'est repris de la
 plateforme.
 
+### Accessibilité
+
+- **Menu déroulant compact** : motif ARIA « menu button » — `aria-haspopup="menu"`,
+  `aria-expanded`, `role="menu"`, `role="menuitem"`, `aria-current="page"` sur la vue
+  affichée. Au clavier : `Entrée` / `Espace` / `↓` ouvrent le menu, `↑` / `↓` parcourent les
+  entrées, `Début` / `Fin` vont aux extrémités, `Entrée` ouvre la vue, `Échap` referme le
+  menu **et rend le focus au bouton** ; après un changement de page, le focus revient sur
+  le bouton.
+- **Onglets internes** : motif ARIA « tabs » — `role="tablist"`, `role="tab"`,
+  `aria-selected`, `role="tabpanel"`, `aria-current="page"` ; flèches ← →, `Début` / `Fin`,
+  `Entrée` pour ouvrir.
+
 ### Tests
 
 | Suite | Commande | Résultat |
 | --- | --- | --- |
-| Unitaires + intégration | `npm test` | **445 réussis / 7 ignorés** (64 fichiers) |
-| Navigation (nouveau) | `npx vitest run src/lib/__tests__/navigation-catalogue.test.ts` | **12 réussis** |
+| Unitaires + intégration | `npm test` | **446 réussis / 7 ignorés** (64 fichiers) |
+| Navigation (nouveau) | `npx vitest run src/lib/__tests__/navigation-catalogue.test.ts` | **13 réussis** |
 | End-to-end (suite entière) | `npx playwright test` | **106 réussis / 0 échec** |
 | End-to-end (catalogue) | `npx playwright test e2e/catalogue-navigation.spec.ts` | **10 réussis** |
 | Accessibilité (7 vues) | `npx playwright test e2e/accessibilite.spec.ts` | **11 réussis** |
@@ -801,44 +814,59 @@ plateforme.
 | Build | `npm run build` | vert |
 
 `e2e/catalogue-navigation.spec.ts` vérifie : la structure exacte de la barre latérale (deux
-rubriques **liens**, aucune vue à plat), le passage d'une rubrique à l'autre, la présence
-des sept vues **en onglets** dans les pages (avec l'onglet actif), la **navigation au
-clavier** entre onglets, le **contenu propre** de chacune des sept vues, la distinction
-Jumia / saisie locale sur les prix, l'absence de faux zéro sur les stocks, la structure
-identique dans la Mini App, et la lisibilité dans les **trois thèmes** (`night`, `light`,
-`dark`).
+rubriques **liens**, aucune vue à plat), le passage d'une rubrique à l'autre, le **menu
+déroulant compact** et son passage aux quatre **vraies** vues (route, titre et contenu
+propre à chacune), la **navigation au clavier** du menu (ouverture, parcours, activation,
+fermeture par Échap avec restitution du focus), les **onglets internes** de « Gestion du
+stock », la distinction Jumia / saisie locale sur les prix, l'absence de faux zéro sur les
+stocks, le **même comportement dans la Mini App** (Telegram), et la lisibilité dans les
+**trois thèmes** (`night`, `light`, `dark`).
 
 `e2e/accessibilite.spec.ts` audite les sept vues en WCAG 2.1 AA, y compris `/stocks` en
-thème sombre : le motif ARIA « tabs » y passe sans violation.
+thème sombre : le menu déroulant et les onglets y passent sans violation.
 
 ### Captures
 
 `captures/catalogue-{night,light,dark}-{produits,categories,prix,stocks,mouvements,entrepots,inventaires}.png` ·
+`captures/menu-catalogue-{night,light,dark}.png` et `captures/menu-catalogue-night-ouvert.png` ·
 `captures/mini-catalogue-rubriques.png`.
 
 ### Contrôles effectués sur la production déployée
 
-Déploiement du commit **`3f75aa3`** (22/11/2026), contrôlé après mise en ligne :
-
 | Contrôle | Attendu | Constaté |
 | --- | --- | --- |
-| `/api/health` | commit déployé, migrations `ok` | **conforme** (`commit: 3f75aa3…`, `migrations.ok: true`) |
-| Les sept vues du catalogue | 200 avec leur titre | **7/7** : `/produits`, `/categories`, `/prix`, `/stocks`, `/mouvements`, `/entrepots`, `/inventaires` |
+| `/api/health` | commit déployé, migrations `ok` | **conforme** |
+| Les sept vues du catalogue | 200 avec leur titre | **7/7** |
 | Les deux rubriques dans la barre latérale rendue | visibles, sans clic | **« Produits & catalogue »** et **« Gestion du stock »** |
-| Le module dans la barre latérale | un titre, pas un menu déroulant | **conforme** (lien visible, aucun bouton déroulant) |
+| Le module dans la barre latérale | un titre, pas un menu déroulant | **conforme** |
 | Aucune vue à plat dans la barre latérale | 0 lien | **0/7** |
-| Les sept vues en onglets dans les pages | une barre d'onglets par rubrique | **7/7** (4 onglets puis 3 onglets, onglet actif correct) |
+| « Produits & catalogue » | un menu déroulant compact de 4 entrées | **4/4** |
+| « Gestion du stock » | 3 onglets internes | **3/3** |
 | Pages protégées sans session | 307 vers `/login` | **conforme** (les sept) |
-
-Captures de production : `captures/prod-catalogue-structure.png` (tableau de bord),
-`captures/prod-catalogue-onglets-produits.png`, `captures/prod-catalogue-onglets-mouvements.png`.
 
 Contrôle reproductible : `node scripts/verif-catalogue-production.mjs`.
 
-### Précision sur la solution intermédiaire écartée
+### Précision sur les solutions intermédiaires écartées
 
-Une version intermédiaire annonçait les rubriques sous un module replié (un « aperçu » de
-rubriques). Elle a été **écartée** : elle conservait une logique de sous-menu, alors que
-la demande porte sur des **onglets** et **deux rubriques** seulement. L'aperçu a été
-supprimé (`src/components/nav-rubric-preview.tsx`) ; les rubriques sont désormais des
-**liens** et le module un simple **titre**.
+Deux versions intermédiaires ont été **écartées** :
+
+1. l'**aperçu** de rubriques sous un module replié (`src/components/nav-rubric-preview.tsx`) :
+   il conservait une logique de sous-menu, alors que la demande porte sur **deux rubriques**
+   seulement. L'aperçu a été supprimé ; les rubriques sont désormais des **liens** et le
+   module un simple **titre** ;
+2. la **barre d'onglets généralisée** aux quatre vues de « Produits & catalogue » : la
+   maquette y présente un **menu déroulant compact**. « Produits & catalogue » est donc
+   revenue au menu déroulant, tandis que « Gestion du stock » **conserve ses onglets
+   internes** — comme dans la maquette.
+
+### Note sur la maquette
+
+La maquette publiée (`TOUT-EN-UN-b13b75e-a-publier.zip`, dans Google Drive) date du 19/11 :
+elle montre encore les sept entrées à plat sous « Catalogue & Stocks » et ne contient pas
+le menu déroulant compact. Les archives plus récentes de Drive (jusqu'à `ad90398`) n'ont
+pas été retrouvées avec ce menu. La présentation décrite par le cahier des charges — deux
+rubriques, menu déroulant compact dans « Produits & catalogue », onglets internes dans
+« Gestion du stock » — a donc été reproduite **avec les styles de l'application** ; le
+rendu est vérifié par captures (`captures/menu-catalogue-*.png`). Si la maquette à jour
+diffère sur la forme du bouton ou du menu, seul ce rendu est à ajuster : les routes, les
+permissions et les contenus restent inchangés.

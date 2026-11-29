@@ -131,39 +131,55 @@ export const NAV_ITEMS: NavItem[] = [
 
 Le **même** fichier alimente le menu latéral (desktop), le menu compact (mobile) et la Mini App.
 
-#### 4.1.1 Rubriques de navigation et onglets (module → rubrique → onglets)
+#### 4.1.1 Rubriques de navigation (module → rubrique → vues)
 
 Un module peut regrouper ses vues sous des **rubriques**. Dans le menu, une rubrique est une
 **entrée unique** (un lien) : elle mène à la page d'accueil de la rubrique et reste active sur
 toutes ses pages. Les vues qu'elle regroupe ne sont **pas** des entrées de menu : elles sont
-retrouvées **à l'intérieur de la page**, sous forme d'**onglets**. Il n'existe jamais de
-troisième niveau de menu déroulant.
+retrouvées **à l'intérieur de la page**. Il n'existe jamais de troisième niveau de menu
+déroulant.
 
 Le module **« Catalogue et stocks »** (section D) est structuré en deux rubriques :
 
-| Rubrique | Onglets | Routes | Permission |
-|---|---|---|---|
-| **Produits & catalogue** | Produits, Catégories, Prix, Stocks | `/produits`, `/categories`, `/prix`, `/stocks` | `products:read` pour les trois premières, `inventory:read` pour Stocks |
-| **Gestion du stock** | Mouvements, Entrepôts, Inventaires | `/mouvements`, `/entrepots`, `/inventaires` | `inventory:read` |
+| Rubrique | Présentation dans la page | Vues | Routes | Permission |
+|---|---|---|---|---|
+| **Produits & catalogue** | **menu déroulant compact** | Produits, Catégories, Prix, Stocks | `/produits`, `/categories`, `/prix`, `/stocks` | `products:read` pour les trois premières, `inventory:read` pour Stocks |
+| **Gestion du stock** | **onglets internes** | Mouvements, Entrepôts, Inventaires | `/mouvements`, `/entrepots`, `/inventaires` | `inventory:read` |
 
-Règles :
+Le mode de présentation de chaque rubrique est écrit **une seule fois**, dans
+`navigation.config.ts` (`CATALOG_RUBRIQUE_MODES`) : les pages le lisent, elles ne le
+redéfinissent pas.
 
-- une rubrique dont aucun onglet n'est autorisé est **masquée** ;
-- une rubrique reste visible dès qu'**un seul** de ses onglets est autorisé : sinon une vue
+**Menu déroulant compact** (« Produits & catalogue ») :
+
+- un bouton compact porte le nom de la vue affichée ; il ouvre un menu court (les quatre
+  vues de la rubrique) ;
+- chaque entrée est un **lien vers la vraie page** : le menu ne fabrique aucun écran, il
+  mène à la vue réelle, avec son contenu et ses actions ;
+- la vue affichée est cochée et marquée `aria-current="page"` ;
+- motif ARIA « menu button » : `aria-haspopup="menu"`, `aria-expanded`, `role="menu"`,
+  `role="menuitem"` ;
+- au clavier : `Entrée` / `Espace` / `↓` ouvrent le menu, `↑` / `↓` parcourent les entrées,
+  `Début` / `Fin` vont aux extrémités, `Entrée` ouvre la vue, `Échap` referme le menu et
+  rend le focus au bouton ; après un changement de page, le focus revient sur le bouton.
+
+**Onglets internes** (« Gestion du stock ») :
+
+- motif ARIA « tabs » : `role="tablist"`, `role="tab"`, `aria-selected`, `role="tabpanel"` ;
+- l'onglet courant porte `aria-selected="true"` et `aria-current="page"` ;
+- au clavier, les flèches ← → parcourent les onglets, `Début` / `Fin` vont aux extrémités,
+  `Entrée` ouvre l'onglet — le focus lui revient après le changement de page.
+
+Règles communes :
+
+- une rubrique dont aucune vue n'est autorisée est **masquée** ;
+- une rubrique reste visible dès qu'**une seule** de ses vues est autorisée : sinon une vue
   deviendrait introuvable ;
 - un module dont toutes les vues sont regroupées sous des rubriques n'est **pas** un menu
   déroulant : c'est un **titre**, et ses rubriques sont **toujours visibles** — la structure ne
   dépend d'aucune ouverture préalable ;
-- les onglets non autorisés ne sont **jamais** proposés : le filtrage se fait côté serveur ;
+- les vues non autorisées ne sont **jamais** proposées : le filtrage se fait côté serveur ;
 - la structure est **identique** dans la barre latérale web et dans le tiroir de la Mini App.
-
-**Barre d'onglets** (dans la page, sous le titre) :
-
-- motif ARIA « tabs » : `role="tablist"`, `role="tab"`, `aria-selected`, `role="tabpanel"` ;
-- l'onglet courant porte `aria-current="page"` ;
-- au clavier, les flèches ← → parcourent les onglets, `Début` / `Fin` vont aux extrémités,
-  `Entrée` ouvre l'onglet — le focus lui revient après le changement de page ;
-- les onglets sont rendus côté serveur : leurs permissions sont déjà filtrées.
 
 Les sept vues restent **distinctes** et ne partagent aucun contenu générique :
 

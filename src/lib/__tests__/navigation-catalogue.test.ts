@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   CATALOG_RUBRICS,
+  CATALOG_RUBRIQUE_MODES,
   CATALOG_TABS,
   getNavItems,
   getNavRubrics,
   getNavTabs,
+  getRubriqueMode,
   getTabRubriqueForPath,
   NAV_ITEMS,
   visibleNavFamilies,
@@ -172,5 +174,19 @@ describe("navigation — module « Catalogue et stocks »", () => {
       expect(rubric.paths?.length ?? 0).toBeGreaterThan(0);
       expect("views" in rubric).toBe(false);
     }
+  });
+
+  it("présente « Produits & catalogue » en menu déroulant, « Gestion du stock » en onglets", () => {
+    // La présentation de chaque rubrique est écrite une seule fois, dans la
+    // configuration : les pages ne la redéfinissent pas.
+    expect(getRubriqueMode("catalog")).toBe("menu");
+    expect(getRubriqueMode("stock-management")).toBe("onglets");
+    expect(Object.keys(CATALOG_RUBRIQUE_MODES).sort()).toEqual([
+      "catalog",
+      "stock-management",
+    ]);
+    // Une rubrique inconnue reste en onglets : le comportement par défaut
+    // n'est jamais un menu déroulant.
+    expect(getRubriqueMode("inconnue")).toBe("onglets");
   });
 });

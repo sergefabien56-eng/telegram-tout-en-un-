@@ -334,8 +334,35 @@ export const CATALOG_RUBRICS: NavItem[] = [
   },
 ];
 
-/** Les sept vues du module, dans l'ordre des onglets. */
+/**
+ * Les sept vues du module, dans l'ordre des onglets. */
 const CATALOG_VIEW_ITEMS: NavItem[] = Object.values(CATALOG_VIEWS);
+
+/**
+ * Mode de présentation d'une rubrique, **dans la page**.
+ *
+ * - `menu` : un **menu déroulant compact** dans la page — c'est le mode de
+ *   « Produits & catalogue » (Produits, Catégories, Prix, Stocks). Le menu
+ *   ne fabrique pas d'écran : chaque entrée mène à sa **vraie** page, avec
+ *   son contenu et ses actions ;
+ * - `onglets` : des **onglets internes** — c'est le mode de « Gestion du
+ *   stock » (Mouvements, Entrepôts, Inventaires), présenté ainsi dans la
+ *   maquette.
+ *
+ * Le mode est écrit ici, une seule fois : les shells et les pages lisent
+ * cette table, ils ne la redéfinissent pas.
+ */
+export type RubriqueMode = "menu" | "onglets";
+
+export const CATALOG_RUBRIQUE_MODES: Record<string, RubriqueMode> = {
+  catalog: "menu",
+  "stock-management": "onglets",
+};
+
+/** Mode de présentation d'une rubrique (par défaut : onglets). */
+export function getRubriqueMode(rubrique: string): RubriqueMode {
+  return CATALOG_RUBRIQUE_MODES[rubrique] ?? "onglets";
+}
 
 /** Rubriques par module. Un module sans rubrique affiche ses vues directement. */
 export const NAV_RUBRICS: Partial<Record<NavSection, NavItem[]>> = {

@@ -2,8 +2,9 @@
  * Diagnostic : qu'est-ce qu'un utilisateur voit réellement ?
  *
  * Vérifie, sur la production, que le module « Catalogue et stocks » expose
- * **deux rubriques** (et rien d'autre) dans la barre latérale, et que les
- * sept vues sont retrouvées **en onglets** dans les pages.
+ * **deux rubriques** (et rien d'autre) dans la barre latérale, que
+ * « Produits & catalogue » présente un **menu déroulant compact** et que
+ * « Gestion du stock » garde ses **onglets internes**.
  *
  * Usage : node scripts/diagnostic-catalogue.mjs [url] [capture]
  */
@@ -48,8 +49,7 @@ for (const rubrique of ["Produits & catalogue", "Gestion du stock"]) {
   );
 }
 
-// Aucune vue à plat : les sept vues sont des onglets, pas des entrées de
-// menu.
+// Aucune vue à plat : les sept vues sont choisies dans la page.
 for (const vue of ["Produits", "Catégories", "Prix", "Stocks", "Mouvements", "Entrepôts", "Inventaires"]) {
   const nb = await aside.getByRole("link", { name: vue, exact: true }).count();
   console.log(`lien « ${vue} » dans la barre latérale :`, nb, nb === 0 ? "✅ absent" : "❌ présent");
@@ -60,20 +60,35 @@ if (SHOT) {
   console.log("📸", SHOT);
 }
 
-// Les sept vues sont retrouvées dans les pages, en onglets.
-for (const [chemin, rubrique, attendu] of [
-  ["/produits", "Produits & catalogue", ["Produits", "Catégories", "Prix", "Stocks"]],
-  ["/mouvements", "Gestion du stock", ["Mouvements", "Entrepôts", "Inventaires"]],
-]) {
-  await page.goto(`${BASE}${chemin}`, { waitUntil: "domcontentloaded" });
-  await page.waitForLoadState("networkidle").catch(() => {});
-  const barre = page.getByRole("tablist", { name: `Onglets de ${rubrique}` });
-  const onglets = await barre.getByRole("tab").allInnerTexts();
-  const actif = await barre.getByRole("tab", { selected: true }).innerText().catch(() => "");
-  console.log(`\n${chemin} — onglets de « ${rubrique} » :`, onglets.join(" | "));
-  console.log("  attendu :", attendu.join(" | "), onglets.join("|") === attendu.join("|") ? "✅" : "❌");
-  console.log("  onglet actif :", actif || "aucun", actif ? "✅" : "❌");
+// « Produits & catalogue » : un menu déroulant compact.
+await page.goto(`${BASE}/produits`, { waitUntil: "domcontentloaded" });
+await page.waitForLoadState("networkidle").catch(() => {});
+const declencheur = page.getByRole("button", { name: "Produits", exact: true });
+console.log("\n--- « Produits & catalogue » ---");
+console.log("  bouton compact visible :", await declencheur.isVisible().catch(() => false));
+console.log("  menu fermé au départ :", (await page.getByRole("menu").count()) === 0);
+await declencheur.click();
+await page.waitForTimeout(300);
+const menu = page.getByRole("menu", { name: "Choisir une vue de Produits & catalogue" });
+console.log("  menu ouvert :", await menu.isVisible().catch(() => false));
+console.log("  entrées :", (await menu.getByRole("menuitem").allInnerTexts()).join(" | "));
+if (SHOT) {
+  await page.screenshot({ path: SHOT.replace(".png", "-menu.png"), fullPage: false });
+  console.log("  📸", SHOT.replace(".png", "-menu.png"));
 }
+await page.keyboard.press("Escape");
+
+// « Gestion du stock » : des onglets internes.
+await page.goto(`${BASE}/mouvements`, { waitUntil: "domcontentloaded" });
+await page.waitForLoadState("networkidle").catch(() => {});
+const barre = page.getByRole("tablist", { name: "Onglets de Gestion du stock" });
+console.log("\n--- « Gestion du stock » ---");
+console.log("  barre d'onglets visible :", await barre.isVisible().catch(() => false));
+console.log("  onglets :", (await barre.getByRole("tab").allInnerTexts()).join(" | "));
+console.log(
+  "  onglet actif :",
+  await barre.getByRole("tab", { selected: true }).innerText().catch(() => "aucun"),
+);
 
 // État de la barre latérale (rail / repliée).
 console.log("\ndata-sidebar =", await page.locator("html").getAttribute("data-sidebar"));
