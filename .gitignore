@@ -37,3 +37,9 @@ backups/
 
 # Aperçu de démonstration (artefact généré, régénérable)
 docs/demo-apercu.html
+
+# Captures de la production déployée : elles montrent des données métier
+# réelles (commandes, clients). Elles restent dans l'espace de travail et
+# se régénèrent par `npm run captures:production`, mais ne sont jamais
+# commitées — le dépôt est public.
+captures/prod-*.png

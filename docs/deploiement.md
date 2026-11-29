@@ -104,6 +104,24 @@ ligne », et non plus « une instance répond ».
 | `SESSION_SECRET` | `openssl rand -hex 32` |
 | `CRON_SECRET` | `openssl rand -hex 32` |
 | `NEXT_PUBLIC_APP_URL` | l'URL Render, ex. `https://tout-en-un-business-manager.onrender.com` |
+| `SESSION_SAME_SITE` | `none` uniquement pour un service **encadré** par un tiers ; `lax` par défaut |
+| `FRAME_ANCESTORS` | origines autorisées à encadrer l'application, séparées par des espaces |
+
+### Encadrement par un tiers
+
+`Content-Security-Policy: frame-ancestors` est posé **par le middleware**, à l'exécution : la
+liste par défaut est `'self' https://*.e2b.app https://*.arena.ai https://arena.ai
+https://*.onrender.com`, et `FRAME_ANCESTORS` la surcharge sans reconstruire l'application.
+
+`X-Frame-Options: SAMEORIGIN` a été **retiré** : les navigateurs le déprécient et il ne
+permettait aucune liste d'origines.
+
+> ⚠️ **`SESSION_SAME_SITE=none` et CSRF.** Un cookie `SameSite=None` est envoyé à *toute*
+> origine tierce : il faut alors une garde CSRF sur les requêtes mutantes de l'API. L'API ne
+> l'a pas encore. **En production, on garde `lax`** : la session est perdue quand l'application
+> est encadrée par une origine tierce, mais aucune requête mutante n'est exposed. Le mode
+> `none` est réservé au **serveur d'aperçu** (`SESSION_SAME_SITE=none npm run start`), où il
+> n'y a pas de donnée sensible. Voir `docs/etat-livraison.md` pour le arbitrage.
 
 ## 4. Après le déploiement
 
@@ -129,6 +147,35 @@ curl -X POST https://TON-URL.onrender.com/api/telegram/webhook   # doit renvoyer
 node scripts/shops-smoke.mjs https://TON-URL.onrender.com        # 12 OK / 0 ÉCHEC
 ```
 
+### Validation automatisée après publication
+
+`scripts/smoke-production.mjs` rejoue les parcours principaux **sur la production** et
+n'accepte que si le commit en ligne est bien celui qui a été poussé :
+
+```bash
+npm run smoke:production -- <sha-du-commit-poussé> https://TON-URL.onrender.com
+```
+
+Il contrôle, en Chromium réel :
+
+| Contrôle | Attendu |
+|---|---|
+| `/api/health` | `status=ok` et `commit` **exactement** le commit poussé |
+| En-têtes | `X-Frame-Options` absent, CSP `frame-ancestors` présente **sur la page et sur l'API** |
+| Page publique | les 8 modules sont des **liens** (plus des blocs inertes) et mènent à une page qui répond |
+| Parcours authentifié | les 8 modules sont dans la barre latérale, un module se **déplie au clic**, la rubrique atteinte affiche son contenu |
+| Ancres et notifications | `#indicateurs` présent, la cloche s'ouvre et mène à `/notifications` |
+| CSP appliquée | une origine **autorisée** peut encadrer l'app ; une origine **non autorisée** est refusée par le navigateur |
+
+Les captures de la production publiée sont reproductibles :
+
+```bash
+npm run captures:production   # → captures/prod-*.png
+```
+
+> ⚠️ Elles montrent des données métier réelles : elles sont **ignorées par Git** (le dépôt est
+> public) et ne sont produced qu'à la demande.
+
 ### État du déploiement (2026-11-22, 22:45)
 
 | Élément | Valeur |
@@ -141,6 +188,17 @@ node scripts/shops-smoke.mjs https://TON-URL.onrender.com        # 12 OK / 0 ÉC
 | Pages vérifiées | `/` `/register` `/login` `/boutiques` `/mini-app` → 200 |
 | API boutiques | 12/12 OK en production |
 | `config` du healthcheck | `database` ✅ `encryptionKey` ✅ `sessionSecret` ✅ `telegramBotToken` ✅ `telegramWebhookSecret` ✅ · `storage` ❌ `aiKey` ❌ (non configurés) |
+
+### Publication de la refonte de navigation (2026-11-29)
+
+| Élément | Valeur |
+|---|---|
+| Commit publié | `df31a7cebe0e1cd1494d771db7277ba8988eb80c` (`df31a7c`) |
+| Commit précédent en ligne | `618bb34588b3aff8d32cbac9f8dd5debed81ac12` |
+| Chaîne de publication | push `main` → CI (`lint`, `typecheck`, `unit`, `build`, `e2e-smoke`) verte → workflow « Déploiement Render » → build Render |
+| Commit vérifié en ligne | `/api/health` → `df31a7cebe0e1cd1494d771db7277ba8988eb80c` ✅ |
+| Validation de production | `scripts/smoke-production.mjs` → **21 succès / 0 échec** |
+| Captures | `captures/prod-*.png` (6 captures de la production publiée) |
 
 **Limites du plan Free** : l'instance se met en veille après ~15 min d'inactivité (premier accès
 lent, ~30-60 s). Aucune carte bancaire, aucune facturation.

@@ -24,7 +24,9 @@
     "backup": "node scripts/backup.mjs",
     "demo": "node scripts/demo-preview.mjs docs/demo-apercu.html",
     "captures": "node scripts/captures.mjs docs/captures",
-    "captures:navigation": "node scripts/captures-navigation.mjs captures"
+    "captures:navigation": "node scripts/captures-navigation.mjs captures",
+    "captures:production": "node scripts/captures-production.mjs captures",
+    "smoke:production": "node scripts/smoke-production.mjs"
   },
   "dependencies": {
     "@neon/config": "^1.14.6",

@@ -1010,5 +1010,59 @@ La protection contre le clickjacking reste en place : toute origine non listée 
 
 ### Note
 
-Le serveur de production doit être lancé avec `SESSION_SAME_SITE=none` pour que la session
-survive à l'aperçu ; en production, le défaut `Lax` est conservé.
+La session ne survit à un encadrement **cross-site** que si le cookie est en `SameSite=None`.
+C'est le cas du **serveur d'aperçu** (`SESSION_SAME_SITE=none npm run start`), où aucune donnée
+sensible n'est exposée. La **production** garde le défaut `Lax` : les 69 routes mutantes de l'API
+n'ont pas de garde CSRF, et `SameSite=None` en production enverrait le cookie de session à
+toute origine tierce. C'est un arbitrage assumé, pas un oubli — il faudra une vérification
+`Origin` sur les requêtes mutantes avant d'envisager `none` en production.
+
+---
+
+# Publication de la refonte — 29/11/2026
+
+## Ce qui a été publié
+
+La refonte de navigation et les correctifs d'interactivité sont **en ligne**.
+
+| Élément | Valeur |
+|---|---|
+| Branche | `main` |
+| Commit | `df31a7cebe0e1cd1494d771db7277ba8988eb80c` (`df31a7c`) |
+| Commit précédent en ligne | `618bb34588b3aff8d32cbac9f8dd5debed81ac12` |
+| Production | https://tout-en-un-business-manager.onrender.com |
+
+## Chaîne de publication
+
+1. `git push origin main` — commit `df31a7c` (60 fichiers).
+2. **CI verte** : `lint` → `typecheck` → `unit tests` → `build`, puis `e2e-smoke`
+   (run `46317078088`).
+3. **Workflow « Déploiement Render »** déclenché par la CI verte (run `46317247136`) :
+   il lit le commit en ligne, déclenche le build Render, puis **attend que
+   `/api/health` serve le commit attendu** — un simple `status=ok` ne prouve rien, l'ancienne
+   instance répond encore pendant un déploiement.
+4. **Vérification** : `/api/health` → `"commit":"df31a7cebe0e1cd1494d771db7277ba8988eb80c"`.
+
+## Validation des parcours sur la production
+
+`scripts/smoke-production.mjs` rejoue les parcours dans un Chromium réel, **sur la production** :
+**21 succès / 0 échec**.
+
+| Parcours | Résultat |
+|---|---|
+| Santé | `status=ok`, commit en ligne = commit poussé |
+| En-têtes | `X-Frame-Options` absent ; CSP `frame-ancestors` sur la page **et** sur l'API |
+| Page publique | les 8 modules sont des **liens** et mènent à une page qui répond (8/8 en 200) |
+| Parcours authentifié | les 8 modules sont dans la barre latérale ; « Ventes & commandes » se déplie au clic (`aria-expanded` `false` → `true`) ; `/commandes` s'affiche avec « Toutes les commandes » |
+| Ancres et notifications | `#indicateurs` présent ; la cloche s'ouvre et mène à `/notifications` |
+| CSP **appliquée** | une origine autorisée encadre l'application ; une origine non autorisée est refusée par le navigateur (`violates the Content Security Policy directive: frame-ancestors`) |
+
+## Preuve visuelle
+
+`captures/prod-*.png` — six captures de la **production publiée** (accueil public, connexion,
+tableau de bord, module déplié, rubrique `/commandes`, panneau de notifications), reproductibles
+par `npm run captures:production`.
+
+> ⚠️ Ces captures montrent des **données métier réelles** (commandes, clients) : elles sont
+> ignorées par Git (`.gitignore`), car le dépôt est public. Le script est commité, la
+> régénération est immédiate.
