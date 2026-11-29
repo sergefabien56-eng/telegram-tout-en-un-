@@ -35,10 +35,17 @@ for (const chemin of ["/produits", "/mouvements"]) {
     console.log(`  lien « ${l} » à plat :`, nb, nb === 0 ? "✅ absent" : "❌ présent");
   }
 
-  // « Produits & catalogue » : menu déroulant compact.
+  // « Produits & catalogue » : menu déroulant compact — présent sur les
+  // quatre vues de la rubrique, absent des vues « Gestion du stock ».
   const declencheur = page.getByRole("button", { name: /Produits|Catégories|Prix|Stocks/, exact: true });
   const nbDeclencheurs = await declencheur.count();
-  console.log("  bouton du menu déroulant :", nbDeclencheurs, nbDeclencheurs === 1 ? "✅" : "❌");
+  const attendu = chemin === "/produits";
+  console.log(
+    "  bouton du menu déroulant :",
+    nbDeclencheurs,
+    nbDeclencheurs === (attendu ? 1 : 0) ? "✅" : "❌",
+    attendu ? "(attendu : présent)" : "(attendu : absent, onglet interne)",
+  );
   if (nbDeclencheurs === 1) {
     await declencheur.click();
     await page.waitForTimeout(250);

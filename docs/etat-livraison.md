@@ -842,19 +842,25 @@ thème sombre : le menu déroulant et les onglets y passent sans violation.
 
 `captures/catalogue-{night,light,dark}-{produits,categories,prix,stocks,mouvements,entrepots,inventaires}.png` ·
 `captures/menu-catalogue-{night,light,dark}.png` et `captures/menu-catalogue-night-ouvert.png` ·
-`captures/mini-catalogue-rubriques.png`.
+`captures/mini-catalogue-rubriques.png` et `captures/mini-catalogue-menu-ouvert.png` (menu
+ouvert dans la fenêtre Telegram, sans débordement) ·
+`captures/prod-catalogue-menu-menu.png` et `captures/prod-catalogue-vues-*.png` (production).
 
 ### Contrôles effectués sur la production déployée
 
 | Contrôle | Attendu | Constaté |
 | --- | --- | --- |
-| `/api/health` | commit déployé, migrations `ok` | **conforme** |
+| `/api/health` | commit déployé `7c05c3e`, migrations `ok` | **conforme** |
 | Les sept vues du catalogue | 200 avec leur titre | **7/7** |
 | Les deux rubriques dans la barre latérale rendue | visibles, sans clic | **« Produits & catalogue »** et **« Gestion du stock »** |
 | Le module dans la barre latérale | un titre, pas un menu déroulant | **conforme** |
 | Aucune vue à plat dans la barre latérale | 0 lien | **0/7** |
 | « Produits & catalogue » | un menu déroulant compact de 4 entrées | **4/4** |
-| « Gestion du stock » | 3 onglets internes | **3/3** |
+| La vue affichée est marquée | la coche + `aria-current="page"` sur la bonne entrée | **4/4** (Produits, Catégories, Prix, Stocks) |
+| « Gestion du stock » | 3 onglets internes, onglet actif correct | **3/3** |
+| Le menu déroulant au clavier | ouverture, parcours, activation, Échap | **9/9** — `Entrée` ouvre, `↓` parcourt, `Entrée` charge `/categories`, le focus revient sur le bouton, `Échap` referme et rend le focus |
+| Le tiroir de la Mini App | les deux rubriques, aucune vue à plat | **conforme** (0/7) |
+| Le menu déroulant dans la Mini App | 4 entrées, aucun débordement horizontal | **4/4**, **0 px** |
 | Pages protégées sans session | 307 vers `/login` | **conforme** (les sept) |
 
 Contrôle reproductible : `node scripts/verif-catalogue-production.mjs`,
