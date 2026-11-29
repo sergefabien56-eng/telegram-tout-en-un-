@@ -161,7 +161,10 @@ redéfinissent pas.
   `role="menuitem"` ;
 - au clavier : `Entrée` / `Espace` / `↓` ouvrent le menu, `↑` / `↓` parcourent les entrées,
   `Début` / `Fin` vont aux extrémités, `Entrée` ouvre la vue, `Échap` referme le menu et
-  rend le focus au bouton ; après un changement de page, le focus revient sur le bouton.
+  rend le focus au bouton ; après un changement de page, le focus revient sur le bouton ;
+- le menu **ne déborde jamais** la fenêtre : sa largeur est plafonnée à
+  `calc(100vw - 2rem)` et il se recale sur la droite du bouton dès qu'il ne tient pas
+  dans l'écran — indispensable dans la fenêtre étroite de la Mini App (390–420 px).
 
 **Onglets internes** (« Gestion du stock ») :
 
