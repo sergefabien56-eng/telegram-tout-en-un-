@@ -2,8 +2,6 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { StockOriginNote, UnavailableState } from "@/components/stock-view";
-import { CatalogTabs } from "@/components/catalog-tabs";
-import { catalogNavFor } from "@/lib/catalog-nav";
 import { getSessionUser } from "@/lib/session";
 import { anciennete, readStockContext } from "@/lib/stock-view";
 
@@ -51,8 +49,6 @@ export default async function InventairesPage() {
   const { context } = resultat;
   const { shop, rows, known, unknown, lastReadingAt, linked } = context;
 
-  // Fil d'onglets de la rubrique « Gestion du stock ».
-  const { vues } = await catalogNavFor("/inventaires");
 
   return (
     <div className="space-y-6">
@@ -61,7 +57,7 @@ export default async function InventairesPage() {
         description="Comparer un comptage physique à la quantité enregistrée. L'écart se constate ici ; il ne se corrige jamais tout seul."
       />
 
-      <CatalogTabs tabs={vues} activeHref="/inventaires" label="Gestion du stock">
+      <>
 
         <Section
           title="État de l'inventaire"
@@ -159,7 +155,7 @@ export default async function InventairesPage() {
             </p>
           </div>
         </Section>
-      </CatalogTabs>
+      </>
     </div>
   );
 }

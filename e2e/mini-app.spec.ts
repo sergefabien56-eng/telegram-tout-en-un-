@@ -92,8 +92,9 @@ test.describe.serial("Mini App", () => {
     await expect(dialog).toBeVisible();
     // Tout ouvrir déplie tous les modules.
     await dialog.getByRole("button", { name: "Tout ouvrir" }).click();
-    await expect(dialog.getByRole("link", { name: "Notifications" })).toBeVisible();
-    await expect(dialog.getByRole("link", { name: "Sécurité du compte" })).toBeVisible();
+    // Le tiroir propose des **rubriques** : chacune mène à une page réelle.
+    await expect(dialog.getByRole("link", { name: "Automatisations & alertes" })).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Suivi & sécurité" })).toBeVisible();
     await expect(dialog.getByRole("link", { name: /version web/i })).toBeVisible();
     await expect(dialog.getByRole("button", { name: /déconnexion/i })).toBeVisible();
   });

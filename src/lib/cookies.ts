@@ -21,11 +21,22 @@ export const THEME_COOKIE = "teu_theme";
 /** Un an : la préférence suit l'utilisateur d'un appareil à l'autre. */
 export const THEME_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 
+/**
+ * `SameSite` des cookies techniques.
+ *
+ * `Lax` par défaut : une requête initiée par un site tiers ne porte pas le
+ * cookie. L'aperçu de développement affichant l'application dans une iframe,
+ * sur une origine tierce, le cookie n'y serait pas envoyé ; `none` (avec
+ * `Secure` imposé) rétablit l'aperçu. Jamais activé par défaut.
+ */
+export const COOKIE_SAME_SITE: "lax" | "none" =
+  process.env.SESSION_SAME_SITE === "none" ? "none" : "lax";
+
 export const themeCookieOptions = {
   name: THEME_COOKIE,
   httpOnly: true,
-  sameSite: "lax" as const,
-  secure: process.env.NODE_ENV === "production",
+  sameSite: COOKIE_SAME_SITE,
+  secure: process.env.NODE_ENV === "production" || COOKIE_SAME_SITE === "none",
   path: "/",
   maxAge: THEME_COOKIE_MAX_AGE_SECONDS,
 };

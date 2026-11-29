@@ -65,7 +65,7 @@ test.describe.serial("Mini App — menu", () => {
     await expect(dialog).toBeVisible({ timeout: 30_000 });
 
     // Rubrique active conservée.
-    await expect(dialog.getByRole("link", { name: "Tableau de bord" })).toHaveAttribute(
+    await expect(dialog.getByRole("link", { name: "Vue d'ensemble", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -73,32 +73,55 @@ test.describe.serial("Mini App — menu", () => {
     // Tout ouvrir : les 8 modules et leurs rubriques sont visibles.
     await dialog.getByRole("button", { name: "Tout ouvrir" }).click();
     for (const label of [
-      "Tableau de bord",
-      "Alertes",
-      "Toutes les commandes",
-      "Toutes les boutiques",
-      "Ajouter une boutique Jumia",
+      // A. Tableau de bord
+      "Vue d'ensemble",
+      "Activité & alertes",
+      "Mon espace",
+      // B. Ventes & commandes
+      "Commandes",
+      "Expéditions & retours",
+      "Villes & localités",
+      // C. Boutiques & plateformes
+      "Boutiques Jumia",
       "Ajouter un produit",
+      // D. Catalogue & stocks
+      "Produits & catalogue",
+      "Gestion du stock",
+      // E. Finances & comptabilité
       "Vue financière",
-      "Tous les rapports",
+      "Exports financiers",
+      // F. Analyses & rapports
+      "Rapports",
+      "Téléchargements",
+      // G. Automatisation et IA
       "Assistante MIMI",
-      "Notifications",
-      "Membres de la boutique",
-      "Système",
+      "Automatisations & alertes",
+      // H. Administration
+      "Utilisateurs & accès",
+      "Suivi & sécurité",
     ]) {
       await expect(dialog.getByRole("link", { name: label, exact: true })).toBeVisible({
         timeout: 30_000,
       });
     }
 
-    // Le module « Catalogue et stocks » ne montre que ses deux rubriques :
-    // les sept vues sont retrouvées dans les pages, en onglets.
-    await expect(
-      dialog.getByRole("link", { name: "Produits & catalogue", exact: true }),
-    ).toBeVisible();
-    await expect(
-      dialog.getByRole("link", { name: "Gestion du stock", exact: true }),
-    ).toBeVisible();
+    // Les huit modules sont là, distincts.
+    for (const module of [
+      "Tableau de bord",
+      "Ventes & commandes",
+      "Boutiques & plateformes",
+      "Catalogue & stocks",
+      "Finances & comptabilité",
+      "Analyses & rapports",
+      "Automatisation & IA",
+      "Administration",
+    ]) {
+      await expect(
+        dialog.getByRole("button", { name: module, exact: true }),
+      ).toBeVisible({ timeout: 30_000 });
+    }
+
+    // Aucune vue à plat : les sept vues du catalogue sont dans les pages.
     for (const vue of ["Produits", "Stocks", "Mouvements", "Entrepôts", "Inventaires"]) {
       await expect(dialog.getByRole("link", { name: vue, exact: true })).toHaveCount(0);
     }
@@ -110,7 +133,7 @@ test.describe.serial("Mini App — menu", () => {
 
     // Tout fermer : les rubriques disparaissent (il reste « version web »).
     await dialog.getByRole("button", { name: "Tout fermer" }).click();
-    await expect(dialog.getByRole("link", { name: "Tableau de bord" })).toHaveCount(0);
+    await expect(dialog.getByRole("link", { name: "Vue d'ensemble", exact: true })).toHaveCount(0);
     await expect(dialog.getByRole("link", { name: /version web/i })).toBeVisible();
 
     // Aucun débordement horizontal dans la fenêtre Telegram.

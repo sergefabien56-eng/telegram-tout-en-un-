@@ -1,192 +1,120 @@
 import { describe, expect, it } from "vitest";
 import {
-  CATALOG_RUBRICS,
-  CATALOG_RUBRIQUE_MODES,
-  CATALOG_TABS,
-  getNavItems,
-  getNavRubrics,
-  getNavTabs,
+  activeNavRubric,
+  activeRubricView,
+  getRubricForPath,
   getRubriqueMode,
-  getTabRubriqueForPath,
-  NAV_ITEMS,
-  visibleNavFamilies,
+  getRubricViews,
+  NAV_RUBRICS,
+  visibleRubrics,
 } from "@/navigation.config";
 
 /**
- * Restructuration du module « Catalogue et stocks ».
+ * Module « Catalogue & stocks » — deux rubriques, deux modes de présentation.
  *
- * Ce n'est qu'un **regroupement de navigation** : les sept vues, leurs
- * routes et leurs permissions sont inchangées. Ces tests verrouillent ce
- * contrat — un regroupement ne perd ni une vue, ni un contrôle d'accès.
+ * - « Produits & catalogue » : **menu déroulant compact** ;
+ * - « Gestion du stock » : **onglets internes**.
  *
- * Le modèle retenu : **deux rubriques** visibles dans le menu, et les sept
- * vues retrouvées **dans la page**, sous forme d'onglets.
+ * Les sept vues restent des pages réelles, avec leurs permissions.
  */
-describe("navigation — module « Catalogue et stocks »", () => {
-  const attendu = [
-    { key: "products", href: "/produits", permission: "products:read" },
-    { key: "catalog-categories", href: "/categories", permission: "products:read" },
-    { key: "catalog-prices", href: "/prix", permission: "products:read" },
-    { key: "inventory", href: "/stocks", permission: "inventory:read" },
-    { key: "stock-moves", href: "/mouvements", permission: "inventory:read" },
-    { key: "warehouses", href: "/entrepots", permission: "inventory:read" },
-    { key: "inventories", href: "/inventaires", permission: "inventory:read" },
-  ];
+describe("rubriques du module Catalogue & stocks", () => {
+  const rubriques = NAV_RUBRICS.D ?? [];
 
-  it("expose exactement deux rubriques", () => {
-    const rubriques = getNavRubrics("D", new Set(["*"]));
+  it("compte exactement deux rubriques", () => {
+    expect(rubriques).toHaveLength(2);
+  });
+
+  it("porte les deux libellés demandés", () => {
     expect(rubriques.map((rubric) => rubric.label)).toEqual([
       "Produits & catalogue",
       "Gestion du stock",
     ]);
   });
 
-  it("répartit les sept vues en onglets, sans en perdre aucune", () => {
-    const onglets = Object.values(CATALOG_TABS).flat();
-    expect(onglets).toHaveLength(7);
-    for (const { key, href } of attendu) {
-      expect(onglets.find((onglet) => onglet.key === key)?.href).toBe(href);
-    }
-    // Les quatre vues de catalogue d'un côté, les trois de stock de l'autre.
-    expect(CATALOG_TABS.catalog?.map((onglet) => onglet.key)).toEqual([
-      "products",
-      "catalog-categories",
-      "catalog-prices",
-      "inventory",
-    ]);
-    expect(CATALOG_TABS["stock-management"]?.map((onglet) => onglet.key)).toEqual([
-      "stock-moves",
-      "warehouses",
-      "inventories",
-    ]);
-  });
-
-  it("ne perd aucune route ni permission d'origine", () => {
-    const items = getNavItems("D", new Set(["*"]));
-    expect(items).toHaveLength(7);
-    for (const { key, href, permission } of attendu) {
-      const item = items.find((entree) => entree.key === key);
-      expect(item?.href).toBe(href);
-      expect(item?.permission).toBe(permission);
-    }
-  });
-
-  it("ne conserve aucun onglet par permission d'origine", () => {
-    for (const { key, permission } of attendu) {
-      const onglet = Object.values(CATALOG_TABS)
-        .flat()
-        .find((entree) => entree.key === key);
-      expect(onglet?.permission).toBe(permission);
-    }
-  });
-
-  it("n'affiche plus les vues à plat sous le module", () => {
-    const modules = visibleNavFamilies(new Set(["*"])).flatMap((entry) => entry.modules);
-    const catalogue = modules.find((module) => module.key === "D");
-    // Les sept vues sont dans une rubrique : le module n'affiche donc
-    // aucune entrée directe — elles sont dans les onglets.
-    expect(catalogue?.directItems).toHaveLength(0);
-    expect(catalogue?.rubrics).toHaveLength(2);
-  });
-
-  it("respecte les permissions : les onglets non autorisés disparaissent", () => {
-    const lectureCatalogue = getNavTabs("catalog", new Set(["products:read"]));
-    expect(lectureCatalogue.map((onglet) => onglet.key)).toEqual([
-      "products",
-      "catalog-categories",
-      "catalog-prices",
-    ]);
-    // « Stocks » exige `inventory:read` : il n'apparaît pas.
-
-    const lectureStock = getNavTabs("catalog", new Set(["inventory:read"]));
-    expect(lectureStock.map((onglet) => onglet.key)).toEqual(["inventory"]);
-
-    const lectureGestion = getNavTabs("stock-management", new Set(["inventory:read"]));
-    expect(lectureGestion.map((onglet) => onglet.key)).toEqual([
-      "stock-moves",
-      "warehouses",
-      "inventories",
-    ]);
-  });
-
-  it("masque une rubrique dont aucun onglet n'est visible", () => {
-    // Ni `products:read` ni `inventory:read` : plus rien à montrer.
-    expect(getNavRubrics("D", new Set([]))).toHaveLength(0);
-  });
-
-  it("garde une rubrique dès qu'un seul de ses onglets est accessible", () => {
-    // Un lecteur du catalogue seul voit « Produits & catalogue »…
-    const catalogue = getNavRubrics("D", new Set(["products:read"]));
-    expect(catalogue.map((rubric) => rubric.label)).toEqual(["Produits & catalogue"]);
-    // … et un lecteur du stock seul voit les deux rubriques : « Stocks »
-    // appartient à « Produits & catalogue » et doit rester atteignable.
-    const stock = getNavRubrics("D", new Set(["inventory:read"]));
-    expect(stock.map((rubric) => rubric.label)).toEqual([
-      "Produits & catalogue",
-      "Gestion du stock",
-    ]);
-    expect(getNavTabs("catalog", new Set(["inventory:read"])).map((o) => o.key)).toEqual([
-      "inventory",
-    ]);
-    // La permission « * » ouvre tout.
-    expect(getNavRubrics("D", new Set(["*"]))).toHaveLength(2);
-  });
-
-  it("retrouve la rubrique d'une page à partir de sa route", () => {
-    expect(getTabRubriqueForPath("/produits")).toBe("catalog");
-    expect(getTabRubriqueForPath("/categories")).toBe("catalog");
-    expect(getTabRubriqueForPath("/prix")).toBe("catalog");
-    expect(getTabRubriqueForPath("/stocks")).toBe("catalog");
-    expect(getTabRubriqueForPath("/mouvements")).toBe("stock-management");
-    expect(getTabRubriqueForPath("/entrepots")).toBe("stock-management");
-    expect(getTabRubriqueForPath("/inventaires")).toBe("stock-management");
-    expect(getTabRubriqueForPath("/dashboard")).toBeNull();
-  });
-
-  it("laisse les autres modules inchangés", () => {
-    const modules = visibleNavFamilies(new Set(["*"])).flatMap((entry) => entry.modules);
-    const catalogue = modules.find((module) => module.key === "D");
-    expect(catalogue?.rubrics).toHaveLength(2);
-    expect(catalogue?.directItems).toHaveLength(0);
-    // Les sept vues sont toujours dans la liste plate du module.
-    expect(catalogue?.items).toHaveLength(7);
-
-    // Les autres modules n'ont pas de rubrique : leurs entrées sont directes.
-    for (const autre of modules.filter((entree) => entree.key !== "D")) {
-      expect(autre.rubrics).toHaveLength(0);
-      expect(autre.directItems).toEqual(autre.items);
-    }
-  });
-
-  it("conserve les huit modules et leurs vues d'origine", () => {
-    expect(new Set(NAV_ITEMS.map((item) => item.section))).toEqual(
-      new Set(["A", "B", "C", "D", "E", "F", "G", "H"]),
-    );
-    // Aucune clé dupliquée : une vue reste une vue.
-    expect(new Set(NAV_ITEMS.map((item) => item.key)).size).toBe(NAV_ITEMS.length);
-  });
-
-  it("déclare des rubriques-liens, sans vue à plat", () => {
-    for (const rubric of CATALOG_RUBRICS) {
-      // Chaque rubrique mène à sa page d'accueil et reste active sur les
-      // pages de ses onglets (via `paths`).
-      expect(rubric.href).toMatch(/^\//);
-      expect(rubric.paths?.length ?? 0).toBeGreaterThan(0);
-      expect("views" in rubric).toBe(false);
-    }
-  });
-
-  it("présente « Produits & catalogue » en menu déroulant, « Gestion du stock » en onglets", () => {
-    // La présentation de chaque rubrique est écrite une seule fois, dans la
-    // configuration : les pages ne la redéfinissent pas.
+  it("présente « Produits & catalogue » en menu déroulant et « Gestion du stock » en onglets", () => {
     expect(getRubriqueMode("catalog")).toBe("menu");
     expect(getRubriqueMode("stock-management")).toBe("onglets");
-    expect(Object.keys(CATALOG_RUBRIQUE_MODES).sort()).toEqual([
-      "catalog",
-      "stock-management",
+  });
+
+  it("utilise le menu déroulant pour toutes les autres rubriques", () => {
+    expect(getRubriqueMode("orders")).toBe("menu");
+    expect(getRubriqueMode("inconnue")).toBe("menu");
+  });
+
+  it("conserve les sept vues et leurs routes", () => {
+    const catalogue = rubriques[0]!;
+    const stock = rubriques[1]!;
+    expect(catalogue.views.map((view) => view.href)).toEqual([
+      "/produits",
+      "/categories",
+      "/prix",
+      "/stocks",
     ]);
-    // Une rubrique inconnue reste en onglets : le comportement par défaut
-    // n'est jamais un menu déroulant.
-    expect(getRubriqueMode("inconnue")).toBe("onglets");
+    expect(stock.views.map((view) => view.href)).toEqual([
+      "/mouvements",
+      "/entrepots",
+      "/inventaires",
+    ]);
+  });
+
+  it("conserve les permissions d'origine des sept vues", () => {
+    const catalogue = rubriques[0]!;
+    const stock = rubriques[1]!;
+    expect(catalogue.views.map((view) => view.permission)).toEqual([
+      "products:read",
+      "products:read",
+      "products:read",
+      "inventory:read",
+    ]);
+    expect(stock.views.map((view) => view.permission)).toEqual([
+      "inventory:read",
+      "inventory:read",
+      "inventory:read",
+    ]);
+  });
+
+  it("rattache chaque vue à sa rubrique", () => {
+    expect(getRubricForPath("/produits")?.key).toBe("catalog");
+    expect(getRubricForPath("/categories")?.key).toBe("catalog");
+    expect(getRubricForPath("/prix")?.key).toBe("catalog");
+    expect(getRubricForPath("/stocks")?.key).toBe("catalog");
+    expect(getRubricForPath("/mouvements")?.key).toBe("stock-management");
+    expect(getRubricForPath("/entrepots")?.key).toBe("stock-management");
+    expect(getRubricForPath("/inventaires")?.key).toBe("stock-management");
+    expect(getRubricForPath("/dashboard")?.key).toBe("overview");
+  });
+
+  it("marque la vue affichée", () => {
+    const catalogue = rubriques[0]!;
+    expect(activeRubricView(catalogue, "/prix")?.label).toBe("Prix");
+    expect(activeRubricView(catalogue, "/inconnu")).toBeUndefined();
+  });
+
+  it("laisse la rubrique active sur toutes ses vues", () => {
+    const catalogue = rubriques[0]!;
+    expect(activeNavRubric([catalogue], "/produits")?.key).toBe("catalog");
+    expect(activeNavRubric([catalogue], "/stocks")?.key).toBe("catalog");
+    expect(activeNavRubric([catalogue], "/mouvements")).toBeUndefined();
+  });
+
+  it("filtre les vues par permission", () => {
+    const catalogue = rubriques[0]!;
+    const stock = rubriques[1]!;
+    expect(getRubricViews(catalogue, new Set(["inventory:read"])).map((v) => v.key)).toEqual([
+      "inventory",
+    ]);
+    expect(getRubricViews(catalogue, new Set(["products:read"])).map((v) => v.key)).toEqual([
+      "products",
+      "catalog-categories",
+      "catalog-prices",
+    ]);
+    expect(getRubricViews(stock, new Set(["inventory:read"]))).toHaveLength(3);
+    expect(getRubricViews(stock, new Set(["products:read"]))).toHaveLength(0);
+  });
+
+  it("ouvre toutes les entrées au propriétaire", () => {
+    const visibles = visibleRubrics(new Set(["*"]));
+    const catalogue = visibles.find((rubric) => rubric.key === "catalog");
+    expect(catalogue?.views).toHaveLength(4);
   });
 });

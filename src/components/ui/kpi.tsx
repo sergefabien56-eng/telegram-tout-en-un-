@@ -13,6 +13,7 @@ export function Kpi({
   hint,
   tone = "default",
   icon,
+  id,
 }: {
   label: string;
   value: ReactNode;
@@ -20,6 +21,8 @@ export function Kpi({
   hint?: ReactNode;
   tone?: "default" | "success" | "warning" | "danger";
   icon?: ReactNode;
+  /** Ancre : permet d'ouvrir directement cet indicateur précis. */
+  id?: string;
 }) {
   const tones = {
     default: "text-night",
@@ -29,7 +32,7 @@ export function Kpi({
   } as const;
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-4">
+    <div id={id} className="scroll-mt-24 rounded-xl border border-border bg-surface p-4">
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
         {icon ? <span className="text-muted">{icon}</span> : null}

@@ -27,7 +27,7 @@ export default async function NotificationsPage() {
         </p>
       </div>
 
-      <section className="card p-5">
+      <section id="historique" className="card scroll-mt-24 p-5">
         <h2 className="text-sm font-semibold text-night">Historique</h2>
         {notifications.length === 0 ? (
           <p className="mt-3 text-sm text-muted">Aucune notification pour le moment.</p>

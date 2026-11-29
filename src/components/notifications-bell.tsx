@@ -69,11 +69,22 @@ export function NotificationsBell() {
 
       {open ? (
         <div className="absolute right-0 mt-2 w-80 rounded-xl border border-border bg-card p-3 shadow-lg">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-semibold text-night">Notifications</p>
-            <Link href="/notifications" className="text-xs text-primary-ink hover:underline">
-              Réglages
-            </Link>
+            <div className="flex items-center gap-3">
+              <Link
+                href="/notifications#preferences"
+                className="text-xs text-muted hover:text-night hover:underline"
+              >
+                Préférences
+              </Link>
+              <Link
+                href="/notifications"
+                className="text-xs text-primary-ink hover:underline"
+              >
+                Tout voir
+              </Link>
+            </div>
           </div>
 
           {loading ? (

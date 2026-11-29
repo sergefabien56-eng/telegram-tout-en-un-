@@ -3,9 +3,7 @@ import { getSessionUser } from "@/lib/session";
 import { getShopAccess } from "@/lib/permissions";
 import { listProducts, listVariants } from "@/lib/catalog";
 import { CatalogSyncButton } from "@/components/catalog-sync-button";
-import { CatalogMenu } from "@/components/catalog-menu";
 import { ExportButton } from "@/components/export-button";
-import { catalogNavFor } from "@/lib/catalog-nav";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -65,7 +63,6 @@ export default async function ProduitsPage() {
 
   // Fil d'onglets de la rubrique « Produits & catalogue » : les sept vues du
   // module se retrouvent ici, pas dans un sous-menu.
-  const { vues } = await catalogNavFor("/produits");
 
   return (
     <div className="space-y-6">
@@ -83,7 +80,6 @@ export default async function ProduitsPage() {
         ) : null}
       </div>
 
-      <CatalogMenu items={vues} currentHref="/produits" label="Produits & catalogue" />
       <div className="space-y-6">
 
         <div className="grid gap-4 sm:grid-cols-3">

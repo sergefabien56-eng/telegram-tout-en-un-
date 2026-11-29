@@ -4,9 +4,7 @@ import { getShopAccess } from "@/lib/permissions";
 import { listVariants } from "@/lib/catalog";
 import { formatMoney } from "@/lib/money";
 import { CatalogSyncButton } from "@/components/catalog-sync-button";
-import { CatalogMenu } from "@/components/catalog-menu";
 import { ExportButton } from "@/components/export-button";
-import { catalogNavFor } from "@/lib/catalog-nav";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -43,8 +41,6 @@ export default async function StocksPage() {
     (row) => row.variant.stockGlobal !== null && row.variant.stockGlobal <= 5,
   ).length;
 
-  // Fil d'onglets de la rubrique « Produits & catalogue ».
-  const { vues } = await catalogNavFor("/stocks");
 
   return (
     <div className="space-y-6">
@@ -56,7 +52,6 @@ export default async function StocksPage() {
         </p>
       </div>
 
-      <CatalogMenu items={vues} currentHref="/stocks" label="Produits & catalogue" />
       <div className="space-y-6">
 
         <div className="grid gap-4 sm:grid-cols-3">

@@ -10,7 +10,7 @@ import { gotoSafely, login } from "./helpers/auth";
  */
 const PASSWORD = "MotDePasse123";
 
-test.describe("Pilotage", () => {
+test.describe("Tableau de bord", () => {
   test("le tableau de bord annonce le périmètre affiché", async ({ page }) => {
     const email = `pilotage-${Date.now()}@exemple.ci`;
     await login(page, email, PASSWORD);
@@ -75,10 +75,31 @@ test.describe("Pilotage", () => {
       .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href") ?? ""));
     // Aucune entrée de pilotage ne pointe vers une ancre du tableau de bord.
     expect(liens.filter((href) => href.startsWith("/dashboard#"))).toHaveLength(0);
-    // Les rubriques du pilotage pointent vers des pages distinctes.
-    expect(liens).toContain("/alertes");
-    expect(liens).toContain("/performances");
+    // La barre latérale ne propose que les trois rubriques du module : les
+    // vues (« Performances globales », « Alertes importantes »…) sont
+    // retrouvées dans les pages.
     expect(liens).toContain("/activites");
+    expect(liens).toContain("/recherche");
+    for (const vue of ["/performances", "/alertes", "/apparence"]) {
+      expect(liens).not.toContain(vue);
+    }
+
+    // Les vues sont bien proposées par le sélecteur de la page.
+    const declencheur = page.getByRole("button", { name: "Vue d'ensemble", exact: true });
+    await declencheur.click();
+    const menu = page.getByRole("menu", { name: "Choisir une vue de Vue d'ensemble" });
+    await expect(menu.getByRole("menuitem")).toHaveText([
+      "Vue d'ensemble",
+      "Indicateurs financiers",
+      "Performances globales",
+    ]);
+    // « Indicateurs financiers » ouvre l'indicateur financier réel du
+    // tableau de bord : c'est un lien vers sa page, pas un écran générique.
+    const indicateurs = menu.getByRole("menuitem", { name: "Indicateurs financiers" });
+    await expect(indicateurs).toHaveAttribute("href", "/dashboard#indicateurs");
+    await indicateurs.click();
+    await expect(page).toHaveURL(/\/dashboard#indicateurs$/);
+    await expect(page.getByText("Net à verser (Jumia)")).toBeVisible();
   });
 
   test("le filtre de boutique est porté par l'URL", async ({ page }) => {

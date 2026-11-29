@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useId, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { hrefAvecContexte } from "@/components/rubric-menu";
 
 /**
- * Onglets d'une rubrique du module « Catalogue & stocks ».
+ * Onglets d'une rubrique.
  *
- * Les sept vues ne sont **pas** des sous-menus : ce sont des **onglets**,
+ * Les vues regroupées ne sont **pas** des sous-menus : ce sont des **onglets**,
  * affichés dans la page. Chaque onglet garde sa route et son contrôle
  * d'accès d'origine : un onglet non autorisé n'est pas proposé, et la page
  * elle-même refuse l'accès côté serveur.
@@ -21,9 +22,12 @@ import { useEffect, useId, type KeyboardEvent, type MouseEvent, type ReactNode }
  * `Entrée` (comme un lien), car chaque onglet charge une page : on ne
  * déplace jamais la page sans que le vendeur l'ait demandé.
  */
-export type CatalogTabItem = {
-  href: string;
+export type RubricTabItem = {
+  key: string;
   label: string;
+  href: string;
+  /** Fonction non développée : onglet proposé, mais jamais cliquable. */
+  soon?: boolean;
 };
 
 /**
@@ -35,14 +39,14 @@ export type CatalogTabItem = {
  */
 let focusApresNavigation = false;
 
-export function CatalogTabs({
+export function RubricTabs({
   tabs,
   activeHref,
   label,
   children,
 }: {
   /** Onglets visibles (permissions déjà appliquées côté serveur). */
-  tabs: CatalogTabItem[];
+  tabs: RubricTabItem[];
   /** Route de l'onglet courant. */
   activeHref: string;
   /** Nom de la rubrique, pour l'accessibilité. */
@@ -74,9 +78,9 @@ export function CatalogTabs({
    */
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-    const list = event.currentTarget.querySelectorAll<HTMLAnchorElement>('[role="tab"]');
+    const list = event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]');
     if (list.length === 0) return;
-    const current = Array.from(list).indexOf(document.activeElement as HTMLAnchorElement);
+    const current = Array.from(list).indexOf(document.activeElement as HTMLElement);
     if (current === -1) return;
     event.preventDefault();
     let next = current;
@@ -109,11 +113,26 @@ export function CatalogTabs({
       >
         {tabs.map((tab) => {
           const actif = tab.href === active;
+          // Une fonction non développée est proposée, mais jamais cliquable.
+          if (tab.soon) {
+            return (
+              <span
+                key={tab.key}
+                role="tab"
+                aria-selected={false}
+                aria-disabled="true"
+                className="inline-flex cursor-not-allowed items-center gap-2 border-b-2 border-transparent px-3 py-2 text-sm text-muted"
+              >
+                {tab.label}
+                <span className="badge badge-neutral shrink-0 text-[10px]">Bientôt</span>
+              </span>
+            );
+          }
           return (
             <Link
-              key={tab.href}
+              key={tab.key}
               id={`${baseId}-${tab.href.replace(/[^a-z0-9]+/gi, "-")}`}
-              href={tab.href}
+              href={hrefAvecContexte(tab.href)}
               role="tab"
               aria-selected={actif}
               aria-current={actif ? "page" : undefined}

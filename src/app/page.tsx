@@ -1,6 +1,6 @@
 import { Logo } from "@/components/logo";
 import { configPresence, parseEnv } from "@/config/env";
-import { NAV_ITEMS } from "@/navigation.config";
+import { NAV_RUBRICS, NAV_SECTIONS } from "@/navigation.config";
 
 export const dynamic = "force-dynamic";
 
@@ -63,23 +63,47 @@ export default function HomePage() {
           Modules
         </h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {NAV_ITEMS.map((item) => (
-            <div key={item.key} className="card p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold">{item.label}</span>
-                {item.soon ? (
-                  <span className="badge badge-neutral">Bientôt disponible</span>
-                ) : (
-                  <span className="badge bg-primary-50 text-primary-700">Actif</span>
-                )}
+          {NAV_SECTIONS.map((module) => {
+            const rubriques = NAV_RUBRICS[module.key] ?? [];
+            // Le module mène à sa **première rubrique utilisable** : une
+            // rubrique entièrement « à venir » ne mène nulle part.
+            const destination = rubriques.find((rubric) => !rubric.soon)?.href;
+            const carte = (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold">{module.label}</span>
+                  <span className="badge bg-primary-50 text-primary-700">
+                    {rubriques.length} rubriques
+                  </span>
+                </div>
+                <ul className="mt-2 space-y-1 text-xs text-muted">
+                  {rubriques.map((rubric) => (
+                    <li key={rubric.key} className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 truncate">{rubric.label}</span>
+                      {rubric.soon ? (
+                        <span className="badge badge-neutral shrink-0">Bientôt disponible</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            );
+            // Un module sans aucune rubrique utilisable reste informatif :
+            // il est affiché, mais n'est pas un lien mort.
+            return destination ? (
+              <a
+                key={module.key}
+                href={destination}
+                className="card block p-4 transition-colors hover:border-primary focusable"
+              >
+                {carte}
+              </a>
+            ) : (
+              <div key={module.key} className="card p-4">
+                {carte}
               </div>
-              <p className="mt-1 text-xs text-muted">
-                {item.soon
-                  ? "Aucune donnée fictive n'est affichée pour ce module."
-                  : "Module en cours de fondation."}
-              </p>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 

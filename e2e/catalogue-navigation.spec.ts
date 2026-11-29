@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ensureAccount, gotoSafely, login } from "./helpers/auth";
 
 /**
- * Restructuration du module « Catalogue et stocks ».
+ * Restructuration du module « Catalogue & stocks ».
  *
  * La barre latérale ne montre plus sept entrées à plat : elle montre **deux
  * rubriques** — « Produits & catalogue » et « Gestion du stock » — et
@@ -98,8 +98,9 @@ test.describe("Catalogue & stocks — rubriques, menu déroulant et onglets", ()
 
     const aside = page.locator("aside[aria-label='Navigation principale']");
 
-    // Les deux rubriques sont **toujours** visibles : aucune ouverture
-    // préalable n'est nécessaire pour les voir.
+    // Le module est repliable et contient **ses deux rubriques** : rien
+    // d'autre. Les sept vues sont dans les pages, pas dans le menu.
+    await ouvrirModule(page, "Catalogue & stocks");
     await expect(aside.getByRole("link", { name: "Produits & catalogue" })).toBeVisible();
     await expect(aside.getByRole("link", { name: "Gestion du stock" })).toBeVisible();
 
@@ -111,11 +112,12 @@ test.describe("Catalogue & stocks — rubriques, menu déroulant et onglets", ()
       ).toHaveCount(0);
     }
 
-    // Le module n'est pas un menu déroulant : c'est un titre qui mène à sa
-    // première page.
-    await expect(aside.getByRole("button", { name: "Catalogue et stocks" })).toHaveCount(0);
+    // Le module n'est pas une entrée de menu : c'est un titre repliable.
     await expect(
-      aside.getByRole("link", { name: "Catalogue et stocks", exact: true }),
+      aside.getByRole("link", { name: "Catalogue & stocks", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      aside.getByRole("button", { name: "Catalogue & stocks", exact: true }),
     ).toBeVisible();
   });
 
@@ -125,6 +127,7 @@ test.describe("Catalogue & stocks — rubriques, menu déroulant et onglets", ()
     await gotoSafely(page, "/dashboard");
     await page.waitForLoadState("networkidle");
     const aside = page.locator("aside[aria-label='Navigation principale']");
+    await ouvrirModule(page, "Catalogue & stocks");
 
     // « Produits & catalogue » mène à la première vue de sa rubrique…
     await aside.getByRole("link", { name: "Produits & catalogue" }).click();

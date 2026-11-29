@@ -2,8 +2,6 @@ import { ExportButton } from "@/components/export-button";
 import { PurchasePriceField } from "@/components/purchase-price-field";
 import { ShopSelect } from "@/components/shop-select";
 import { ScopeNotice } from "@/components/scope-notice";
-import { CatalogMenu } from "@/components/catalog-menu";
-import { catalogNavFor } from "@/lib/catalog-nav";
 import { getShopAccess } from "@/lib/permissions";
 import { listVariants, marginOf } from "@/lib/catalog";
 import { formatMoney, minorUnits } from "@/lib/money";
@@ -59,8 +57,6 @@ export default async function PrixPage({
   const access = singleShopId ? await getShopAccess(user.id, singleShopId) : null;
   const canWrite = Boolean(access?.permissions.has("products:write"));
 
-  // Fil d'onglets de la rubrique « Produits & catalogue ».
-  const { vues } = await catalogNavFor("/prix");
 
   return (
     <div className="space-y-6">
@@ -74,7 +70,6 @@ export default async function PrixPage({
         </p>
       </div>
 
-      <CatalogMenu items={vues} currentHref="/prix" label="Produits & catalogue" />
       <div className="space-y-6">
 
         {scope.allowed.length > 1 || rows.length > 0 ? (

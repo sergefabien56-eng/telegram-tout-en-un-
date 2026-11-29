@@ -19,13 +19,12 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { ThemeSync } from "@/components/theme-sync";
 import type { ThemeName } from "@/lib/theme";
 import { applySidebarState, readSidebarState, type SidebarState } from "@/lib/sidebar-state";
+import { useHash } from "@/lib/use-hash";
 import {
-  activeNavItem,
   activeNavRubric,
-  isRubricOnlyModule,
-  NAV_ITEMS,
+  activeRubricFor,
   visibleNavFamilies,
-  type NavItem,
+  type NavRubric,
 } from "@/navigation.config";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -66,11 +65,10 @@ function FamilySeparator() {
  * visuels** : elles ne sont pas cliquables et n'ajoutent aucun niveau de
  * menu.
  *
- * Un module peut regrouper ses vues sous des **rubriques** (« Produits &
- * catalogue », « Gestion du stock ») : dans ce cas, le module est un titre
- * et ses rubriques sont **toujours visibles**. Les vues qu'elles
- * regroupent ne sont pas des entrées de menu : elles sont retrouvées dans
- * la page, sous forme d'onglets.
+ * Chaque module contient **deux ou trois rubriques** : ce sont les seules
+ * entrées de menu du module. Les **vues** que ces rubriques regroupent ne
+ * sont pas des entrées de menu : elles sont retrouvées dans la page, par un
+ * menu déroulant compact ou des onglets internes.
  */
 function Sidebar({
   permissions,
@@ -82,25 +80,35 @@ function Sidebar({
   onClose: () => void;
 }) {
   const pathname = usePathname();
+  // L'ancre distingue deux rubriques qui partagent une même page.
+  const hash = useHash();
 
   // Familles et modules réellement visibles (permissions comprises).
   const familles = useMemo(() => visibleNavFamilies(permissions), [permissions]);
   const modules = useMemo(
-    () =>
-      familles
-        .flatMap((entry) => entry.modules)
-        // Un module fait de rubriques n'est pas un menu déroulant : il n'a
-        // donc rien à ouvrir ni à fermer.
-        .filter((module) => !isRubricOnlyModule(module))
-        .map((module) => module.key),
+    () => familles.flatMap((entry) => entry.modules).map((module) => module.key),
     [familles],
   );
 
-  // La section de la page courante est dépliée au premier affichage. Les
-  // sous-rubriques rattachent la page à leur rubrique parente.
-  const initialSection = activeNavItem(NAV_ITEMS, pathname)?.section;
+  // Le module de la page courante est déplié au premier affichage : la
+  // rubrique qui porte la page est alors visible d'emblée.
+  const initialSection = activeRubricFor(pathname)?.section;
   const [expanded, setExpanded] = useState<Record<string, boolean>>(
     initialSection ? { [initialSection]: true } : {},
+  );
+
+  /**
+   * La rubrique active est calculée **une seule fois**, sur l'ensemble des
+   * rubriques visibles : une page n'appartient qu'à un module. Le calculer
+   * par module afficherait deux rubriques actives à la fois.
+   */
+  const toutesRubriques = useMemo(
+    () => familles.flatMap((entry) => entry.modules.flatMap((module) => module.rubrics)),
+    [familles],
+  );
+  const rubriqueActive = useMemo(
+    () => activeNavRubric(toutesRubriques, pathname, hash),
+    [toutesRubriques, pathname, hash],
   );
 
   function toggle(section: string) {
@@ -120,30 +128,31 @@ function Sidebar({
   const tousOuverts = modules.length > 0 && modules.every((key) => expanded[key]);
 
   /**
-   * Rendu d'une vue du menu : lien actif, lien inactif, ou mention
+   * Rendu d'une rubrique du menu : lien actif, lien inactif, ou mention
    * « Bientôt » pour une fonction pas encore développée (jamais de lien
    * mort, jamais de donnée simulée).
    */
-  function rendreVue(item: NavItem, active: boolean) {
-    const Icon = navIcon(item.icon);
-    if (item.soon) {
+  function rendreRubrique(rubric: NavRubric, active: boolean) {
+    const Icon = navIcon(rubric.icon);
+    if (rubric.soon) {
+      const vues = rubric.views.map((vue) => vue.label).join(", ");
       return (
         <span
           className="teu-rail-center flex items-center gap-2 rounded-md border-l-2 border-transparent py-1 pl-2 pr-1.5 text-[13px] text-nav-muted"
-          title={`${item.label} · bientôt`}
-          aria-label={`${item.label} · bientôt`}
+          title={vues ? `${rubric.label} · bientôt — ${vues}` : `${rubric.label} · bientôt`}
+          aria-label={vues ? `${rubric.label} · bientôt — ${vues}` : `${rubric.label} · bientôt`}
         >
           <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          <span className="min-w-0 flex-1 truncate">{rubric.label}</span>
           <span className="badge badge-neutral shrink-0 text-[10px]">Bientôt</span>
         </span>
       );
     }
     return (
       <Link
-        href={item.href}
+        href={rubric.href}
         onClick={onClose}
-        title={item.label}
+        title={rubric.label}
         aria-current={active ? "page" : undefined}
         className={`teu-rail-center focusable flex items-center gap-2 rounded-md border-l-2 py-1 pl-2 pr-1.5 text-[13px] transition-colors ${
           active
@@ -155,7 +164,7 @@ function Sidebar({
           className={`h-3.5 w-3.5 shrink-0 ${active ? "text-nav-marker" : "text-nav-muted"}`}
           aria-hidden="true"
         />
-        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        <span className="min-w-0 flex-1 truncate">{rubric.label}</span>
       </Link>
     );
   }
@@ -247,74 +256,48 @@ function Sidebar({
                   <ul className="mt-1 space-y-1">
                     {familyModules.map((module) => {
                       const isOpen = Boolean(expanded[module.key]);
-                      const actif = activeNavItem(module.items, pathname);
-                      const moduleActive = module.items.some((item) => actif === item);
-                      const rubricActive = activeNavRubric(module.rubrics, pathname);
-                      // Module dont toutes les vues sont regroupées sous des
-                      // rubriques : le module est un titre, pas un menu. Ses
-                      // rubriques sont **toujours visibles** — pas de
-                      // troisième niveau, pas d'ouverture à prévoir.
-                      const parRubriques = isRubricOnlyModule(module);
+                      const rubricActive =
+                        rubriqueActive &&
+                        module.rubrics.some((rubric) => rubric.key === rubriqueActive.key)
+                          ? rubriqueActive
+                          : undefined;
                       return (
                         <li key={module.key}>
-                          {parRubriques ? (
-                            <Link
-                              href={module.rubrics[0]!.href}
-                              onClick={onClose}
-                              title={module.label}
-                              aria-current={rubricActive ? "page" : undefined}
-                              className="focusable flex w-full items-center gap-2 rounded-lg bg-nav-surface px-2.5 py-2 text-sm font-medium text-nav-text transition-colors hover:bg-nav-surface-hover"
-                            >
-                              <span className="teu-rail-hide min-w-0 flex-1 truncate text-left">
-                                {module.label}
-                              </span>
-                            </Link>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => toggle(module.key)}
-                              aria-expanded={isOpen}
-                              aria-controls={`module-${module.key}`}
-                              title={module.label}
-                              className="focusable flex w-full items-center gap-2 rounded-lg bg-nav-surface px-2.5 py-2 text-sm font-medium text-nav-text transition-colors hover:bg-nav-surface-hover"
-                            >
-                              <span className="teu-rail-hide min-w-0 flex-1 truncate text-left">
-                                {module.label}
-                              </span>
-                              <ChevronDown
-                                className={`h-4 w-4 shrink-0 text-nav-muted transition-transform ${
-                                  isOpen ? "rotate-180" : ""
-                                }`}
-                                aria-hidden="true"
-                              />
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => toggle(module.key)}
+                            aria-expanded={isOpen}
+                            aria-controls={`module-${module.key}`}
+                            title={module.label}
+                            className="focusable flex w-full items-center gap-2 rounded-lg bg-nav-surface px-2.5 py-2 text-sm font-medium text-nav-text transition-colors hover:bg-nav-surface-hover"
+                          >
+                            <span className="teu-rail-hide min-w-0 flex-1 truncate text-left">
+                              {module.label}
+                            </span>
+                            <ChevronDown
+                              className={`h-4 w-4 shrink-0 text-nav-muted transition-transform ${
+                                isOpen ? "rotate-180" : ""
+                              }`}
+                              aria-hidden="true"
+                            />
+                          </button>
 
-                          {parRubriques ? (
-                            <ul
-                              id={`module-${module.key}`}
-                              className="mt-1 space-y-0.5 border-l border-nav-separator pl-1.5"
-                            >
-                              {module.rubrics.map((rubric) => (
-                                <li key={rubric.key}>
-                                  {rendreVue(rubric, rubricActive?.key === rubric.key)}
-                                </li>
-                              ))}
-                            </ul>
-                          ) : isOpen ? (
+                          {isOpen ? (
                             <div
                               id={`module-${module.key}`}
                               className="mt-1 space-y-0.5 border-l border-nav-separator pl-1.5"
                             >
                               <ul className="space-y-0.5">
-                                {module.directItems.map((item) => (
-                                  <li key={item.key}>{rendreVue(item, actif === item)}</li>
+                                {module.rubrics.map((rubric) => (
+                                  <li key={rubric.key}>
+                                    {rendreRubrique(rubric, rubricActive?.key === rubric.key)}
+                                  </li>
                                 ))}
                               </ul>
                             </div>
-                          ) : moduleActive ? (
+                          ) : rubricActive ? (
                             <p className="mt-1 border-l-2 border-l-nav-marker pl-3 text-xs text-nav-muted">
-                              {module.items.find((item) => item.href === pathname)?.label}
+                              {rubricActive.label}
                             </p>
                           ) : null}
                         </li>

@@ -1,6 +1,7 @@
 import { AppShell, type ShellShop } from "@/components/app-shell";
 import { AutoSync } from "@/components/auto-sync";
 import { MiniAppShell } from "@/components/mini-app-shell";
+import { RubricNav } from "@/components/rubric-nav";
 import { TelegramThemeSync } from "@/components/telegram-theme-sync";
 import { UI_COOKIE } from "@/lib/cookies";
 import { listUserShops } from "@/lib/shops";
@@ -8,6 +9,7 @@ import { SHOP_COOKIE } from "@/lib/current-shop";
 import { getSessionUser } from "@/lib/session";
 import { isRole, ROLE_PERMISSIONS, roleHasPermission } from "@/lib/permissions";
 import { isThemeName } from "@/lib/theme";
+import { visibleRubrics } from "@/navigation.config";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 
@@ -48,6 +50,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Préférence de thème du compte (`null` = aucun choix enregistré).
   const theme = isThemeName(user.theme) ? user.theme : null;
 
+  // Rubriques visibles (vues filtrées par permission) : la barre latérale,
+  // le tiroir Telegram et le sélecteur de vues de la page partagent cette
+  // liste. Une vue non autorisée n'est jamais proposée, nulle part.
+  const rubriques = visibleRubrics(permissions);
+
   // Boutiques dont l'utilisateur peut consulter les commandes : ce sont les
   // seules où la fraîcheur de la donnée a du sens.
   //
@@ -73,7 +80,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           theme={theme}
           owner={user.id}
         >
-          {children}
+          <RubricNav rubrics={rubriques}>{children}</RubricNav>
         </MiniAppShell>
         <AutoSync shopIds={autoSyncShopIds} />
       </TelegramThemeSync>
@@ -90,7 +97,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         theme={theme}
         owner={user.id}
       >
-        {children}
+        <RubricNav rubrics={rubriques}>{children}</RubricNav>
       </AppShell>
       <AutoSync shopIds={autoSyncShopIds} />
     </>

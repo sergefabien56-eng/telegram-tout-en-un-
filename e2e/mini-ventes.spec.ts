@@ -25,20 +25,20 @@ test.skip(!hasDb, "DATABASE_URL requis pour les tests Mini App.");
 import { gotoSafely, login } from "./helpers/auth";
 
 /**
- * Mini App — module « Ventes et commandes ».
+ * Mini App — module « Ventes & commandes ».
  *
  * La Mini App consomme la même configuration de navigation que le web : les
- * quatre rubriques y apparaissent, la page active est marquée, et chaque
- * écran affiche son propre contenu.
+ * trois rubriques du module y apparaissent, la page active est marquée, et
+ * chaque écran affiche son propre contenu.
  */
-test.describe.serial("Mini App — Ventes et commandes", () => {
+test.describe.serial("Mini App — Ventes & commandes", () => {
   const password = "MotDePasse123";
 
   test.beforeEach(async ({ context }) => {
     await context.addCookies([{ name: "teu_ui", value: "mini", domain: "localhost", path: "/" }]);
   });
 
-  test("le menu propose les quatre rubriques et marque la page active", async ({ page }) => {
+  test("le menu propose les trois rubriques et marque la page active", async ({ page }) => {
     const email = `mini-ventes-${Date.now()}@exemple.ci`;
     await login(page, email, password);
     await page.request.post("/api/shops", {
@@ -54,22 +54,27 @@ test.describe.serial("Mini App — Ventes et commandes", () => {
     await gotoSafely(page, "/commandes");
     await page.waitForLoadState("domcontentloaded");
 
-    // Le menu « Plus » de la Mini App porte les quatre rubriques.
+    // Le menu « Plus » de la Mini App porte les trois rubriques du module.
     const boutonPlus = page.getByRole("button", { name: /plus|plus d/i }).first();
     await boutonPlus.click();
     const menu = page.getByRole("dialog");
     await expect(menu).toBeVisible({ timeout: 30_000 });
 
     await menu.getByRole("button", { name: "Tout ouvrir" }).click();
-    for (const label of ["Toutes les commandes", "À traiter", "Expédiées", "Villes & localités"]) {
+    for (const label of ["Commandes", "Expéditions & retours", "Villes & localités"]) {
       await expect(menu.getByRole("link", { name: label, exact: true })).toBeVisible({
         timeout: 30_000,
       });
     }
 
+    // Les vues ne sont plus des entrées de menu : elles sont dans la page.
+    for (const vue of ["Toutes les commandes", "À traiter", "Expédiées", "Retours"]) {
+      await expect(menu.getByRole("link", { name: vue, exact: true })).toHaveCount(0);
+    }
+
     // La page active est marquée.
     await expect(
-      menu.getByRole("link", { name: "Toutes les commandes", exact: true }),
+      menu.getByRole("link", { name: "Commandes", exact: true }),
     ).toHaveAttribute("aria-current", "page");
 
     // Aucun débordement horizontal dans la fenêtre Telegram.

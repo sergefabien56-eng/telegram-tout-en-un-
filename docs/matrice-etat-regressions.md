@@ -43,17 +43,28 @@ Légende : ✅ opérationnel · 🔧 corrigé · ✚ nouveau · ⏳ à venir (no
 
 | Élément                                      | État | Preuve                                       |
 | -------------------------------------------- | ---- | -------------------------------------------- |
-| 48 rubriques de navigation, 8 sections       | ✅   | `navigation.test.ts`, `e2e/pilotage.spec.ts` |
-| 34 pages métier et leurs filtres/exports     | ✅   | 245 tests + 58 E2E                           |
+| 21 rubriques de navigation, 8 sections       | ✅   | `navigation.test.ts`, `e2e/navigation-modules.spec.ts` |
+| 49 vues regroupées sous ces rubriques       | ✅   | `navigation.test.ts`                         |
+| 34 pages métier et leurs filtres/exports     | ✅   | 458 tests + 115 E2E                          |
 | 56 routes API et leurs contrôles d'accès     | ✅   | Suite complète                               |
 | « Tout ouvrir » / « Tout fermer » (Mini App) | ✅   | `e2e/mini-menu.spec.ts`                      |
 | Bot Telegram, Mini App, cron de cohérence    | ✅   | `e2e/mini-menu.spec.ts`, smoke               |
 | Sauvegardes, 2FA, journal d'audit            | ✅   | Inchangés                                    |
 | Schéma de base                               | ✅   | Aucune migration ajoutée                     |
 
-### 1.4 Rubriques « À venir » (13) — verrouillées par test
+### 1.4 Rubriques « À venir » — verrouillées par test
 
-Mouvements · Entrepôts · Inventaires · Dépenses · Achats · Rapprochements · Règles · Tâches planifiées · Notifications · Diagnostic des boutiques · Sécurité du compte · Système · (+ Réglages boutiques)
+**Trois rubriques entièrement à venir** (aucune vue réelle, donc aucun lien possible) :
+Réseaux sociaux · Gestion comptable · Paramètres.
+
+**Sept vues à venir** (proposées dans le sélecteur, jamais cliquables) :
+Achats · Dépenses · Paramètres · Rapprochements · Règles · Réseaux sociaux · Tâches planifiées.
+
+> Ces rubriques et vues sont **annoncées** comme non fonctionnelles. Elles ne sont ni masquées,
+> ni présentées comme livrées. La liste est figée par `src/lib/__tests__/navigation.test.ts` :
+> toute nouvelle rubrique ou vue non fonctionnelle doit y être inscrite. À l'inverse, une
+> fonction qui devient réelle doit **sortir** de cette liste — c'est le cas d'« Indicateurs
+> financiers », qui n'est plus « à venir » et cible `/dashboard#indicateurs`.
 
 > Ces rubriques sont **annoncées** comme non fonctionnelles. Elles ne sont ni masquées, ni présentées comme livrées. La liste est figée par `src/lib/__tests__/navigation.test.ts` : toute nouvelle rubrique non fonctionnelle doit y être inscrite.
 

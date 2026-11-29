@@ -181,6 +181,7 @@ export default async function DashboardPage({
           icon={<Boxes className="h-4 w-4" aria-hidden="true" />}
         />
         <Kpi
+          id="indicateurs"
           label="Net à verser (Jumia)"
           value={canSeeFinance ? formatMoney(overview.finances.netMinor, kpis.currency) : "—"}
           tone={canSeeFinance && overview.finances.unpaid ? "warning" : "default"}

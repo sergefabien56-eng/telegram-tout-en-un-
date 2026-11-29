@@ -95,43 +95,78 @@ Le logo « Tout en Un » est **vectoriel** : il n'existe pas de bitmap dans le c
 
 ### 4.1 Fichier unique : `navigation.config.ts`
 
+La navigation repose sur **trois niveaux** : module → rubrique → vues. Le fichier de
+configuration est la **seule** source de vérité : il alimente le menu latéral (desktop),
+le tiroir de la Mini App, la page d'accueil publique et les tests.
+
 ```ts
-export type NavItem = {
+export type NavSection = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H";
+
+/** Une vue : une page réelle, avec sa route et son contrôle d'accès. */
+export type NavView = {
   key: string;
   label: string;
-  href: string;
-  icon: string;        // nom Lucide
-  section: "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H";
-  permission?: string; // ex. "orders:read"
+  href: string;        // peut porter une ancre : "/page#partie"
+  permission?: string;
+  soon?: boolean;      // fonction non développée : visible, jamais cliquable
 };
 
-export const NAV_SECTIONS: { key: string; label: string }[] = [
+/** Une rubrique : une entrée de menu, qui mène à une page et regroupe des vues. */
+export type NavRubric = {
+  key: string;
+  label: string;
+  href: string;        // page d'accueil de la rubrique
+  icon: string;        // nom Lucide
+  section: NavSection;
+  permission?: string; // "module:action", vérifié côté serveur
+  permissions?: string[];
+  soon?: boolean;
+  views: NavView[];
+  paths?: string[];       // chemins rattachés à la rubrique
+  pathPrefixes?: string[]; // préfixes rattachés (l'entrée la plus spécifique l'emporte)
+};
+
+export const NAV_SECTIONS: { key: NavSection; label: string }[] = [
   { key: "A", label: "Tableau de bord" },
-  { key: "B", label: "Ventes et commandes" },
-  { key: "C", label: "Boutiques et plateformes" },
-  { key: "D", label: "Catalogue et stocks" },
-  { key: "E", label: "Finances et comptabilité" },
-  { key: "F", label: "Analyses et rapports" },
-  { key: "G", label: "Automatisation et IA" },
+  { key: "B", label: "Ventes & commandes" },
+  { key: "C", label: "Boutiques & plateformes" },
+  { key: "D", label: "Catalogue & stocks" },
+  { key: "E", label: "Finances & comptabilité" },
+  { key: "F", label: "Analyses & rapports" },
+  { key: "G", label: "Automatisation & IA" },
   { key: "H", label: "Administration" },
 ];
 
-export const NAV_ITEMS: NavItem[] = [
-  { key: "dashboard", label: "Tableau de bord", href: "/", icon: "LayoutDashboard", section: "A" },
-  { key: "orders", label: "Commandes", href: "/commandes", icon: "ShoppingCart", section: "B", permission: "orders:read" },
-  { key: "shops", label: "Boutiques", href: "/boutiques", icon: "Store", section: "C", permission: "shops:read" },
-  { key: "products", label: "Produits", href: "/produits", icon: "Package", section: "D", permission: "products:read" },
-  { key: "inventory", label: "Stocks", href: "/stocks", icon: "Boxes", section: "D", permission: "inventory:read" },
-  { key: "finance", label: "Finances", href: "/finances", icon: "Wallet", section: "E", permission: "finance:read" },
-  { key: "reports", label: "Rapports", href: "/rapports", icon: "BarChart3", section: "F", permission: "reports:read" },
-  { key: "mimi", label: "MIMI", href: "/mimi", icon: "Sparkles", section: "G", permission: "mimi:use" },
-  { key: "admin", label: "Administration", href: "/admin", icon: "Settings", section: "H", permission: "admin:read" },
-];
+export const NAV_RUBRICS: Record<NavSection, NavRubric[]> = { /* A … H */ };
 ```
 
-Le **même** fichier alimente le menu latéral (desktop), le menu compact (mobile) et la Mini App.
+Les **libellés des modules portent le `&`** (« Ventes & commandes », « Boutiques & plateformes »,
+« Catalogue & stocks », « Finances & comptabilité », « Analyses & rapports »,
+« Automatisation & IA ») : c'est le libellé visible, identique partout — barre latérale, tiroir
+de la Mini App, page d'accueil.
 
-#### 4.1.1 Rubriques de navigation (module → rubrique → vues)
+Une vue n'est **jamais** une entrée de menu : elle est retrouvée à l'intérieur de la page,
+par un sélecteur (menu déroulant compact ou onglets internes). Le menu ne fabrique aucun
+écran : chaque entrée mène à la **vraie** page, avec son contenu et ses actions.
+
+#### 4.1.1 Résolution d'une page vers sa rubrique
+
+`findRubricForPath(pathname, hash)` centralise la résolution : une page peut être partagée
+par deux rubriques (par exemple `/finances`, vue financière et gestion comptable). La
+priorité est donnée à la **vue exacte** (route + ancre), puis à la page d'accueil de
+rubrique, puis aux `paths` et `pathPrefixes` déclarés.
+
+Les rubriques qui partagent une page sont distinguées par le **hash** : le sélecteur de vues
+lit `window.location.hash` (`useHash`, qui suit `hashchange`, `popstate` et la lecture
+initiale) et coche la vue correspondante. Une vue « à venir » qui partage l'adresse d'une
+autre ne prend jamais la place de la vue réelle.
+
+La même mécanique permet à un lien d'indicateur de viser une **partie précise** d'une page :
+« Indicateurs financiers » pointe vers `/dashboard#indicateurs`, et le KPI visé porte cet
+`id` (avec une compensation de défilement `scroll-mt-24`) : le clic amène à l'indicateur,
+pas seulement à la page.
+
+#### 4.1.2 Rubriques de navigation (module → rubrique → vues)
 
 Un module peut regrouper ses vues sous des **rubriques**. Dans le menu, une rubrique est une
 **entrée unique** (un lien) : elle mène à la page d'accueil de la rubrique et reste active sur
@@ -165,6 +200,10 @@ redéfinissent pas.
 - le menu **ne déborde jamais** la fenêtre : sa largeur est plafonnée à
   `calc(100vw - 2rem)` et il se recale sur la droite du bouton dès qu'il ne tient pas
   dans l'écran — indispensable dans la fenêtre étroite de la Mini App (390–420 px).
+  L'alignement est décidé **à partir de la position du bouton**, jamais à partir de la
+  boîte du menu : mesurer le menu pour le replacer créait une boucle (menu aligné à
+  droite → il ne déborde plus → on le remet à gauche → il déborde à nouveau), qui
+  laissait le menu déborder de quelques pixels dans la Mini App.
 
 **Onglets internes** (« Gestion du stock ») :
 
@@ -199,6 +238,57 @@ Les sept vues restent **distinctes** et ne partagent aucun contenu générique :
 **Règle de lecture des quantités** : une donnée absente s'affiche `—`, jamais `0`. Les
 quantités viennent de Jumia ; seule la saisie manuelle est locale. Un écart d'inventaire n'est
 jamais corrigé automatiquement.
+
+#### 4.1.3 Les huit modules et leurs rubriques
+
+| Module | Rubriques | Vues regroupées |
+|---|---|---|
+| **Tableau de bord** | Vue d'ensemble · Activité & alertes · Mon espace | Vue d'ensemble, Indicateurs financiers (`/dashboard#indicateurs`), Performances globales · Activités récentes, Alertes importantes · Recherche dans mon espace, Apparence |
+| **Ventes & commandes** | Commandes · Expéditions & retours · Villes & localités | Toutes les commandes, À traiter, Clients · Expédiées, Retours · Villes & localités |
+| **Boutiques & plateformes** | Boutiques Jumia · Ajouter un produit · Réseaux sociaux *(à venir)* | Toutes les boutiques, Ajouter une boutique Jumia, Synchronisations · Ajouter un produit · Réseaux sociaux *(à venir)* |
+| **Catalogue & stocks** | Produits & catalogue · Gestion du stock | Produits, Catégories, Prix, Stocks · Mouvements, Entrepôts, Inventaires |
+| **Finances & comptabilité** | Vue financière · Gestion comptable *(à venir)* · Exports financiers | Vue financière, Relevés Jumia · Dépenses, Achats, Rapprochements *(à venir)* · Exports financiers |
+| **Analyses & rapports** | Rapports · Téléchargements | Tous les rapports, Par boutique, Par produit, Rentabilité · Téléchargements, Exports de commandes |
+| **Automatisation & IA** | Assistante MIMI · Automatisations & alertes | Assistante MIMI · Règles *(à venir)*, Tâches planifiées *(à venir)*, Notifications |
+| **Administration** | Utilisateurs & accès · Suivi & sécurité · Paramètres *(à venir)* | Utilisateurs, Rôles, Membres de la boutique · Journal d'activité, Système, Diagnostic des boutiques, Sécurité du compte · Paramètres *(à venir)* |
+
+Une rubrique marquée « à venir » reste **visible** mais **jamais cliquable** : elle est
+signalée par un badge, sans lien mort et sans donnée simulée. Une rubrique qui partage une
+page avec une rubrique réelle (gestion comptable et vue financière, par exemple) est
+distinguée de l'autre par le **hash** de l'URL.
+
+#### 4.1.4 Correspondance « ancienne vue → nouvelle rubrique »
+
+Aucune fonction n'a été perdue : chaque ancienne entrée de menu se retrouve dans une
+rubrique, et son adresse reste **directement accessible**.
+
+| Ancienne entrée | Nouvelle rubrique | Vues | Adresse conservée |
+|---|---|---|---|
+| Tableau de bord | **Tableau de bord** › Vue d'ensemble | Vue d'ensemble, Indicateurs financiers, Performances globales | `/dashboard`, `/dashboard#indicateurs`, `/performances` |
+| Activités | **Tableau de bord** › Activité & alertes | Activités récentes, Alertes importantes | `/activites`, `/alertes` |
+| Recherche / Apparence | **Tableau de bord** › Mon espace | Recherche dans mon espace, Apparence | `/recherche`, `/apparence` |
+| Commandes | **Ventes & commandes** › Commandes | Toutes les commandes, À traiter, Clients | `/commandes`, `/commandes/a-traiter`, `/commandes/clients` |
+| Expédiées / Retours | **Ventes & commandes** › Expéditions & retours | Expédiées, Retours | `/commandes/expediees`, `/commandes/retours` |
+| Villes & localités | **Ventes & commandes** › Villes & localités | Villes & localités | `/commandes/villes` |
+| Boutiques / Connexions Jumia / Synchronisations / Réglages boutiques | **Boutiques & plateformes** › Boutiques Jumia | Toutes les boutiques, Ajouter une boutique Jumia, Synchronisations | `/boutiques`, `/boutiques/ajouter`, `/boutiques/synchronisations` |
+| Ajouter un produit | **Boutiques & plateformes** › Ajouter un produit | Ajouter un produit | `/boutiques/produits/nouveau` |
+| Réseau social | **Boutiques & plateformes** › Réseaux sociaux *(à venir)* | Réseaux sociaux | `/boutiques/reseaux-sociaux` |
+| Produits / Catégories / Prix / Stocks | **Catalogue & stocks** › Produits & catalogue | Produits, Catégories, Prix, Stocks | `/produits`, `/categories`, `/prix`, `/stocks` |
+| Mouvements / Entrepôts / Inventaires | **Catalogue & stocks** › Gestion du stock | Mouvements, Entrepôts, Inventaires | `/mouvements`, `/entrepots`, `/inventaires` |
+| Finances / Relevés | **Finances & comptabilité** › Vue financière | Vue financière, Relevés Jumia | `/finances`, `/finances#releves` |
+| Dépenses / Achats / Rapprochements | **Finances & comptabilité** › Gestion comptable *(à venir)* | Dépenses, Achats, Rapprochements | `/depenses`, `/achats`, `/rapprochements` |
+| Exports financiers | **Finances & comptabilité** › Exports financiers | Exports financiers | `/finances#export-finances` |
+| Rapports / Rentabilité | **Analyses & rapports** › Rapports | Tous les rapports, Par boutique, Par produit, Rentabilité | `/rapports`, `/rapports#boutique`, `/rapports#produit`, `/rentabilite` |
+| Téléchargements / Exports de commandes | **Analyses & rapports** › Téléchargements | Téléchargements, Exports de commandes | `/telechargements`, `/commandes/exports` |
+| MIMI | **Automatisation & IA** › Assistante MIMI | Assistante MIMI | `/mimi` |
+| Règles / Tâches planifiées / Notifications | **Automatisation & IA** › Automatisations & alertes | Règles *(à venir)*, Tâches planifiées *(à venir)*, Notifications | `/regles`, `/taches`, `/notifications` |
+| Utilisateurs / Rôles / Membres | **Administration** › Utilisateurs & accès | Utilisateurs, Rôles, Membres de la boutique | `/utilisateurs`, `/roles`, `/admin#membres` |
+| Journal d'activité / Système / Diagnostic / Sécurité | **Administration** › Suivi & sécurité | Journal d'activité, Système, Diagnostic des boutiques, Sécurité du compte | `/admin#journal`, `/sante`, `/admin/diagnostics`, `/securite` |
+| Paramètres | **Administration** › Paramètres *(à venir)* | Paramètres | `/parametres` |
+
+Les anciennes adresses qui n'existaient plus restent **redirigées** vers leur
+destination actuelle (`/commandes/factures` → étiquettes d'expédition, etc.) : aucun lien
+historique ne renvoie vers une page disparue.
 
 ### 4.2 Menu latéral (Web desktop)
 
@@ -337,6 +427,38 @@ est distinct du primaire de **bouton** (`--primary`), car une seule couleur ne p
 - `prefers-reduced-motion` : désactive les animations non essentielles.
 - Formulaires : labels associés, erreurs annoncées.
 - Langue de l'interface : français (attribut `lang="fr"`).
+
+---
+
+## 6 bis. Encadrement de l'application (`frame-ancestors`)
+
+L'application peut être **encadrée** par une liste d'origines explicite, posée par le
+middleware (`src/middleware.ts`) :
+
+```
+Content-Security-Policy: frame-ancestors 'self' https://*.e2b.app https://*.arena.ai
+                                        https://arena.ai https://*.onrender.com
+```
+
+- `Content-Security-Policy: frame-ancestors` remplace `X-Frame-Options` (que les navigateurs
+  déprécient) : il permet d'énoncer les origines autorisées au lieu de tout interdire.
+- Tout site non listé est **refusé** : la protection contre le clickjacking reste en place.
+- La liste est surchargeable par `FRAME_ANCESTORS` (espaces séparés), lu **à l'exécution** —
+  un déploiement impose ses propres origines sans reconstruire l'application.
+
+### 6 bis.1 Session dans un cadre tiers
+
+Dans une iframe, l'application et la page qui l'encadre sont sur des **origines différentes** :
+le cookie de session, en `SameSite=Lax`, n'y est pas envoyé — l'application renverrait vers
+la connexion à chaque navigation, et l'aperçu serait inutilisable.
+
+| Valeur | Comportement | Usage |
+|---|---|---|
+| `SameSite=Lax` (défaut) | le cookie n'est pas envoyé depuis un cadre tiers — protection CSRF | production |
+| `SESSION_SAME_SITE=none` | le cookie est envoyé (`Secure` imposé) | aperçu de développement |
+
+Le réglage n'est **jamais** forcé par défaut : c'est une variable d'environnement, posée
+explicitement par l'environnement qui encadre l'application.
 
 ---
 

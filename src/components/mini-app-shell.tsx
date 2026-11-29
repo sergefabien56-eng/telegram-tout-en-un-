@@ -17,14 +17,13 @@ import { navIcon } from "@/components/nav-icons";
 import { Modal } from "@/components/modal";
 import { OrderAlertsBell } from "@/components/order-alerts-bell";
 import {
-  activeNavItem,
   activeNavRubric,
-  isRubricOnlyModule,
-  NAV_ITEMS,
+  activeRubricFor,
   visibleNavFamilies,
-  type NavItem,
+  type NavRubric,
 } from "@/navigation.config";
 import { ThemeSync } from "@/components/theme-sync";
+import { useHash } from "@/lib/use-hash";
 import type { ThemeName } from "@/lib/theme";
 
 type MiniAppShellProps = {
@@ -61,6 +60,8 @@ export function MiniAppShell({
   children,
 }: MiniAppShellProps) {
   const pathname = usePathname();
+  // L'ancre distingue deux rubriques qui partagent une même page.
+  const hash = useHash();
   const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
   const [shopId, setShopId] = useState(currentShopId ?? shops[0]?.id ?? "");
@@ -85,10 +86,11 @@ export function MiniAppShell({
     router.refresh();
   }
 
-  // Titre de la page courante : la rubrique la plus spécifique (les
-  // sous-rubriques portent leur propre intitulé).
+  // Titre de la page courante : la vue la plus spécifique (les vues
+  // portent leur propre intitulé).
   const title =
-    activeNavItem(NAV_ITEMS, pathname)?.label ??
+    activeRubricFor(pathname)?.views.find((vue) => vue.href.split("#")[0] === pathname)
+      ?.label ??
     (pathname.startsWith("/boutiques") ? "Boutiques" : "TOUT EN UN");
 
   const tabs = [
@@ -109,18 +111,25 @@ export function MiniAppShell({
     () => familles.flatMap((entry) => entry.modules),
     [familles],
   );
-  // Un module fait de rubriques n'est pas un menu déroulant : il n'a donc
-  // rien à ouvrir ni à fermer.
-  const moduleKeys = modules
-    .filter((module) => !isRubricOnlyModule(module))
-    .map((module) => module.key);
+  const moduleKeys = modules.map((module) => module.key);
+
+  /**
+   * La rubrique active est calculée **une seule fois**, sur l'ensemble des
+   * rubriques visibles : une page n'appartient qu'à un module. Le calculer
+   * par module afficherait deux rubriques actives à la fois.
+   */
+  const toutesRubriques = useMemo(
+    () => modules.flatMap((module) => module.rubrics),
+    [modules],
+  );
+  const rubriqueActive = useMemo(
+    () => activeNavRubric(toutesRubriques, pathname, hash),
+    [toutesRubriques, pathname, hash],
+  );
   const [openModules, setOpenModules] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
-    for (const entry of modules) {
-      if (entry.items.some((item) => activeNavItem(entry.items, pathname) === item)) {
-        initial[entry.key] = true;
-      }
-    }
+    const section = activeRubricFor(pathname)?.section;
+    if (section) initial[section] = true;
     return initial;
   });
 
@@ -139,26 +148,27 @@ export function MiniAppShell({
   }
 
   /**
-   * Rendu d'une vue du menu : lien actif, lien inactif, ou mention
+   * Rendu d'une rubrique du menu : lien actif, lien inactif, ou mention
    * « À venir » pour une fonction pas encore développée.
    */
-  function rendreVue(item: NavItem, actif: boolean) {
-    if (item.soon) {
+  function rendreRubrique(rubric: NavRubric, actif: boolean) {
+    if (rubric.soon) {
+      const vues = rubric.views.map((vue) => vue.label).join(", ");
       return (
         <span
           className="flex items-center gap-2 rounded-md px-2 py-1 text-[13px] text-nav-muted"
-          title={`${item.label} · bientôt`}
-          aria-label={`${item.label} · bientôt`}
+          title={vues ? `${rubric.label} · bientôt — ${vues}` : `${rubric.label} · bientôt`}
+          aria-label={vues ? `${rubric.label} · bientôt — ${vues}` : `${rubric.label} · bientôt`}
         >
-          <NavIcon name={item.icon} />
-          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          <NavIcon name={rubric.icon} />
+          <span className="min-w-0 flex-1 truncate">{rubric.label}</span>
           <span className="badge badge-neutral shrink-0">À venir</span>
         </span>
       );
     }
     return (
       <Link
-        href={item.href}
+        href={rubric.href}
         onClick={() => setMoreOpen(false)}
         aria-current={actif ? "page" : undefined}
         className={`focusable flex items-center gap-2 rounded-md border-l-2 px-2 py-1 text-[13px] ${
@@ -167,8 +177,8 @@ export function MiniAppShell({
             : "border-l-transparent text-nav-text hover:bg-nav-surface-hover"
         }`}
       >
-        <NavIcon name={item.icon} />
-        <span className="min-w-0 truncate">{item.label}</span>
+        <NavIcon name={rubric.icon} />
+        <span className="min-w-0 truncate">{rubric.label}</span>
       </Link>
     );
   }
@@ -294,63 +304,42 @@ export function MiniAppShell({
                 <div className="space-y-1.5">
                   {familyModules.map((module) => {
                     const isOpen = Boolean(openModules[module.key]);
-                    const actif = activeNavItem(module.items, pathname);
-                    const rubricActive = activeNavRubric(module.rubrics, pathname);
-                    // Module dont toutes les vues sont regroupées sous des
-                    // rubriques : le module est un titre, ses rubriques sont
-                    // toujours visibles et mènent à leur page.
-                    const parRubriques = isRubricOnlyModule(module);
+                    const rubricActive =
+                      rubriqueActive &&
+                      module.rubrics.some((rubric) => rubric.key === rubriqueActive.key)
+                        ? rubriqueActive
+                        : undefined;
                     return (
                       <div
                         key={module.key}
                         className="overflow-hidden rounded-lg border border-nav-family-border"
                       >
-                        {parRubriques ? (
-                          <Link
-                            href={module.rubrics[0]!.href}
-                            onClick={() => setMoreOpen(false)}
-                            aria-current={rubricActive ? "page" : undefined}
-                            className="focusable flex w-full items-center justify-between gap-2 bg-nav-surface px-3 py-2.5 text-left text-sm font-semibold text-nav-text hover:bg-nav-surface-hover"
-                          >
-                            <span className="min-w-0 truncate">{module.label}</span>
-                          </Link>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => toggleModule(module.key)}
-                            aria-expanded={isOpen}
-                            aria-controls={`module-${module.key}`}
-                            className="focusable flex w-full items-center justify-between gap-2 bg-nav-surface px-3 py-2.5 text-left text-sm font-semibold text-nav-text hover:bg-nav-surface-hover"
-                          >
-                            <span className="min-w-0 truncate">{module.label}</span>
-                            <ChevronDown
-                              className={`h-4 w-4 shrink-0 text-nav-muted transition-transform ${
-                                isOpen ? "rotate-180" : ""
-                              }`}
-                              aria-hidden="true"
-                            />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => toggleModule(module.key)}
+                          aria-expanded={isOpen}
+                          aria-controls={`module-${module.key}`}
+                          className="focusable flex w-full items-center justify-between gap-2 bg-nav-surface px-3 py-2.5 text-left text-sm font-semibold text-nav-text hover:bg-nav-surface-hover"
+                        >
+                          <span className="min-w-0 truncate">{module.label}</span>
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-nav-muted transition-transform ${
+                              isOpen ? "rotate-180" : ""
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </button>
 
-                        {parRubriques ? (
-                          <ul
-                            id={`module-${module.key}`}
-                            className="space-y-1 border-t border-nav-separator bg-card p-1.5"
-                          >
-                            {module.rubrics.map((rubric) => (
-                              <li key={rubric.key}>
-                                {rendreVue(rubric, rubricActive?.key === rubric.key)}
-                              </li>
-                            ))}
-                          </ul>
-                        ) : isOpen ? (
+                        {isOpen ? (
                           <div
                             id={`module-${module.key}`}
                             className="space-y-1 border-t border-nav-separator bg-card p-1.5"
                           >
                             <ul className="space-y-0.5">
-                              {module.directItems.map((item) => (
-                                <li key={item.key}>{rendreVue(item, actif === item)}</li>
+                              {module.rubrics.map((rubric) => (
+                                <li key={rubric.key}>
+                                  {rendreRubrique(rubric, rubricActive?.key === rubric.key)}
+                                </li>
                               ))}
                             </ul>
                           </div>

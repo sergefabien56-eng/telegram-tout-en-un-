@@ -33,17 +33,24 @@ test("La navigation se déplie et se replie", async ({ page }) => {
   );
   expect(initialOpen).toBeLessThan(4);
 
-  // Tout ouvrir.
+  // Tout ouvrir : les huit modules et leurs rubriques sont visibles.
   await page.getByRole("button", { name: "Tout ouvrir" }).click();
-  const openedLabels = await page.getByRole("link", { name: "Toutes les commandes" }).count();
-  expect(openedLabels).toBe(1);
+  const aside = page.locator("aside[aria-label='Navigation principale']");
+  await expect(aside.getByRole("link", { name: "Commandes", exact: true })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Tous les rapports", exact: true }).first(),
+    aside.getByRole("link", { name: "Tous les rapports", exact: true }),
+  ).toHaveCount(0);
+  await expect(aside.getByRole("link", { name: "Rapports", exact: true })).toBeVisible();
+
+  // Les huit modules sont là, distincts.
+  await expect(aside.getByRole("button", { name: "Tableau de bord", exact: true })).toBeVisible();
+  await expect(
+    aside.getByRole("button", { name: "Administration", exact: true }),
   ).toBeVisible();
 
   // Tout fermer : les entrées de menu disparaissent.
   await page.getByRole("button", { name: "Tout fermer" }).click();
-  await expect(page.getByRole("link", { name: "Toutes les commandes" })).toHaveCount(0);
+  await expect(aside.getByRole("link", { name: "Commandes", exact: true })).toHaveCount(0);
 
   // Replier toute la barre latérale (bureau), puis la déployer.
   await page.getByRole("button", { name: "Replier le menu" }).click();

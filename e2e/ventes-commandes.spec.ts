@@ -2,17 +2,16 @@ import { expect, test } from "@playwright/test";
 import { gotoSafely, login } from "./helpers/auth";
 
 /**
- * Section « Ventes et commandes » — refonte en **quatre rubriques**.
+ * Section « Ventes & commandes » — refonte en **trois rubriques**.
  *
- * A. Toutes les commandes (Historique, Annulées, Exporter)
- * B. À traiter (En attente, Prêtes à expédier, Étiquettes à imprimer)
- * C. Expédiées (Expédiées, Retours)
- * D. Villes & localités
+ * A. Commandes (Toutes les commandes, À traiter, Clients)
+ * B. Expéditions & retours (Expédiées, Retours)
+ * C. Villes & localités
  *
  * Chaque rubrique et chaque sous-vue a sa propre page et son propre contenu ;
  * aucune n'est la copie d'une autre.
  */
-test("Le menu Ventes et commandes propose exactement quatre rubriques", async ({ page }) => {
+test("Le menu Ventes & commandes propose exactement trois rubriques", async ({ page }) => {
   // Plusieurs écrans à compiler à la volée par le serveur de dev : marge large.
   test.setTimeout(180_000);
   const email = `ventes-e2e-${Date.now()}@exemple.ci`;
@@ -32,14 +31,23 @@ test("Le menu Ventes et commandes propose exactement quatre rubriques", async ({
   await page.waitForLoadState("networkidle");
 
   const menu = page.locator("aside[aria-label='Navigation principale']");
-  await page.getByRole("button", { name: "Ventes et commandes" }).click();
+  await page.getByRole("button", { name: "Ventes & commandes" }).click();
 
-  for (const label of ["Toutes les commandes", "À traiter", "Expédiées", "Villes & localités"]) {
+  for (const label of ["Commandes", "Expéditions & retours", "Villes & localités"]) {
     await expect(menu.getByRole("link", { name: label, exact: true })).toBeVisible();
   }
 
-  // Les anciennes entrées de menu ne sont plus des rubriques principales.
-  for (const label of ["Retours", "Factures originales", "Clients", "Exports"]) {
+  // Les anciennes entrées à plat ne sont plus des rubriques de menu : ce
+  // sont des vues, retrouvées dans le sélecteur de vues des pages.
+  for (const label of [
+    "Toutes les commandes",
+    "À traiter",
+    "Expédiées",
+    "Retours",
+    "Factures originales",
+    "Clients",
+    "Exports",
+  ]) {
     await expect(menu.getByRole("link", { name: label, exact: true })).toHaveCount(0);
   }
 });

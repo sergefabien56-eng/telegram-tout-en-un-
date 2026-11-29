@@ -93,12 +93,27 @@ export async function revokeSession(sessionId: string) {
     .where(eq(schema.sessions.id, sessionId));
 }
 
-/** Utilitaires cookies (pour les routes API). */
+/**
+ * Utilitaires cookies (pour les routes API).
+ *
+ * `SameSite=Lax` est la valeur par défaut : elle protège contre le CSRF
+ * (une requête initiée par un site tiers ne porte pas le cookie) et convient
+ * à l'usage normal.
+ *
+ * L'aperçu de développement affiche l'application **dans une iframe**, sur
+ * une origine tierce : le cookie n'y serait alors pas envoyé, et la session
+ * serait perdue à chaque navigation. `SESSION_SAME_SITE=none` (avec `Secure`
+ * imposé) rétablit l'aperçu ; la valeur n'est jamais forcée par défaut.
+ */
+const SESSION_SAME_SITE: "lax" | "none" =
+  process.env.SESSION_SAME_SITE === "none" ? "none" : "lax";
+
 export const sessionCookieOptions = {
   name: SESSION_COOKIE,
   httpOnly: true,
-  sameSite: "lax" as const,
-  secure: process.env.NODE_ENV === "production",
+  sameSite: SESSION_SAME_SITE,
+  // `SameSite=None` n'est accepté par les navigateurs qu'avec `Secure`.
+  secure: process.env.NODE_ENV === "production" || SESSION_SAME_SITE === "none",
   path: "/",
   maxAge: SESSION_MAX_AGE_SECONDS,
 };

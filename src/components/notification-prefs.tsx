@@ -64,7 +64,7 @@ export function NotificationPrefs({ initial }: { initial: PrefRow[] }) {
     rows.find((row) => row.channel === channel && row.type === type)?.enabled ?? false;
 
   return (
-    <section className="card p-5">
+    <section id="preferences" className="card scroll-mt-24 p-5">
       <h2 className="text-sm font-semibold text-night">Préférences</h2>
       <p className="mt-1 text-xs text-muted">
         Choisis les canaux et les types d&apos;alertes. Tout est activé par défaut.

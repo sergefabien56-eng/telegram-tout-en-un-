@@ -2,8 +2,6 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { StockOriginNote, UnavailableState } from "@/components/stock-view";
-import { CatalogTabs } from "@/components/catalog-tabs";
-import { catalogNavFor } from "@/lib/catalog-nav";
 import { getSessionUser } from "@/lib/session";
 import { readStockContext } from "@/lib/stock-view";
 
@@ -47,8 +45,6 @@ export default async function EntrepotsPage() {
   const { context } = resultat;
   const { shop, rows, known, unknown, total, lastReadingAt, linked } = context;
 
-  // Fil d'onglets de la rubrique « Gestion du stock ».
-  const { vues } = await catalogNavFor("/entrepots");
 
   return (
     <div className="space-y-6">
@@ -57,7 +53,7 @@ export default async function EntrepotsPage() {
         description="Où se trouve le stock : l'emplacement du vendeur d'abord, les emplacements de la plateforme ensuite — s'ils sont lisibles."
       />
 
-      <CatalogTabs tabs={vues} activeHref="/entrepots" label="Gestion du stock">
+      <>
 
         <Section
           title="Emplacement du vendeur"
@@ -149,7 +145,7 @@ export default async function EntrepotsPage() {
             stock, ici on parle de l&apos;emplacement.
           </p>
         </Section>
-      </CatalogTabs>
+      </>
     </div>
   );
 }

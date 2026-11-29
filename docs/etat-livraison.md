@@ -891,3 +891,124 @@ rubriques, menu déroulant compact dans « Produits & catalogue », onglets inte
 rendu est vérifié par captures (`captures/menu-catalogue-*.png`). Si la maquette à jour
 diffère sur la forme du bouton ou du menu, seul ce rendu est à ajuster : les routes, les
 permissions et les contenus restent inchangés.
+
+---
+
+# Navigation refaite en huit modules — 22/11/2026 (revu le 27/11/2026)
+
+## Ce qui a changé
+
+La navigation est désormais structurée en **huit modules**, chacun regroupé en **deux ou
+trois rubriques**. Les vues ne sont plus des entrées de menu : elles sont retrouvées à
+l'intérieur de la page, par un sélecteur (menu déroulant compact ou onglets internes).
+
+| Module | Rubriques |
+|---|---|
+| **Tableau de bord** | Vue d'ensemble · Activité & alertes · Mon espace |
+| **Ventes & commandes** | Commandes · Expéditions & retours · Villes & localités |
+| **Boutiques & plateformes** | Boutiques Jumia · Ajouter un produit · Réseaux sociaux *(à venir)* |
+| **Catalogue & stocks** | Produits & catalogue · Gestion du stock |
+| **Finances & comptabilité** | Vue financière · Gestion comptable *(à venir)* · Exports financiers |
+| **Analyses & rapports** | Rapports · Téléchargements |
+| **Automatisation & IA** | Assistante MIMI · Automatisations & alertes |
+| **Administration** | Utilisateurs & accès · Suivi & sécurité · Paramètres *(à venir)* |
+
+Les libellés visibles portent le `&` (« Ventes & commandes », « Boutiques & plateformes »,
+« Catalogue & stocks », « Finances & comptabilité », « Analyses & rapports »,
+« Automatisation & IA ») : le même libellé dans la barre latérale, dans le tiroir de la
+Mini App et sur la page d'accueil.
+
+**« Indicateurs financiers » n'est plus « à venir »** : il ouvre `/dashboard#indicateurs`
+et cible précisément le KPI « Net à verser (Jumia) », par un `id` sur le KPI et une
+compensation de défilement (`scroll-mt-24`). Le clic amène à l'indicateur, pas seulement
+à la page.
+
+**Les rubriques qui partagent une page** sont distinguées par le hash : la gestion
+comptable et la vue financière partagent `/finances` ; c'est l'ancre qui dit laquelle est
+active. `findRubricForPath` centralise cette résolution (vue exacte → page d'accueil →
+`paths` → `pathPrefixes`), et `useHash` suit `hashchange`, `popstate` et la lecture
+initiale du hash.
+
+## Aucune fonction perdue
+
+La correspondance « ancienne vue → nouvelle rubrique » est complète et vérifiée : chaque
+ancienne entrée se retrouve dans une rubrique, et chaque adresse historique reste
+directement accessible. Les adresses qui n'existaient plus sont toujours redirigées vers
+leur destination actuelle.
+
+## Défaut corrigé au passage : le menu débordait dans la Mini App
+
+Le menu déroulant débordait de **8 px** dans la fenêtre étroite de la Mini App (390–420 px).
+La cause n'était pas un décalage CSS mais une **boucle de rétroaction** : l'alignement du
+menu était recalculé en mesurant la boîte du menu lui-même (aligné à droite → il ne
+débordait plus → on le remettait à gauche → il débordait à nouveau). L'alignement est
+désormais décidé **à partir de la position du bouton**, qui est la seule source de vérité.
+
+## Vérifications réelles
+
+| Contrôle | Résultat |
+|---|---|
+| TypeScript (`tsc --noEmit`) | vert |
+| ESLint (`src`) | vert |
+| Build Next.js | réussi |
+| Vitest complet | **458 réussis / 7 ignorés** (61 fichiers réussis, 3 ignorés) |
+| Playwright — suite complète | **115 réussis / 0 échec** |
+| Playwright — `e2e/navigation-modules.spec.ts` | **8/8** (contrat des huit modules) |
+| Playwright — boutiques / Mini App / pilotage | **11/11** |
+| Playwright — `e2e/catalogue-navigation.spec.ts` | **10/10** (le débordement a disparu) |
+| Débordement horizontal Mini App | **0 px** (mesuré à 420 px, menu ouvert) |
+| Base de test après la suite | aucun compte ni boutique résiduel (seul le compte de démonstration protégé subsiste) |
+
+La cloche de notifications donne désormais un **accès direct** à la page « Notifications »
+(« Tout voir »), et un accès ancré aux préférences (« Préférences » → `/notifications#preferences`).
+
+## Ce qui n'a pas été fait
+
+- **Aucune synchronisation réelle** contre une boutique Jumia vivante avec identifiants
+  distants n'a été exécutée : les validations portent sur la base de test et les données
+  enregistrées.
+- **Aucun commit, push ni déploiement** : ce bilan précède la décision de publication.
+
+## Défaut corrigé : l'aperçu ne montrait pas l'application — 29/11/2026
+
+### Ce que le défaut produisait
+
+Dans l'aperçu, l'application s'affichait mais **rien n'était cliquable**. Deux causes
+cumulées, chacune vérifiée dans le navigateur (et non supposée) :
+
+1. **l'application refusait d'être encadrée** : `next.config.mjs` posait
+   `X-Frame-Options: SAMEORIGIN` sur toutes les routes. Le navigateur refusait
+   l'affichage dans le cadre, avec l'erreur explicite
+   `Refused to display ... because it set 'X-Frame-Options' to 'sameorigin'` ;
+2. **la session ne survivait pas au cadre** : le cookie de session était en
+   `SameSite=Lax`, donc pas envoyé depuis une origine tierce. L'application
+   renvoyait vers la connexion à chaque navigation.
+
+S'y ajoutait un troisième défaut, visible sur la **page d'accueil** : les huit modules
+y étaient des `<div>` inertes — on pouvait cliquer dessus sans que rien ne se passe.
+
+### Correctifs
+
+| Défaut | Correctif |
+|---|---|
+| Encadrement refusé | `Content-Security-Policy: frame-ancestors` (remplace `X-Frame-Options`), posé par le middleware et surchargeable par `FRAME_ANCESTORS` |
+| Session perdue dans un cadre | `SESSION_SAME_SITE=none` (avec `Secure` imposé) — jamais activé par défaut |
+| Modules non cliquables sur la page d'accueil | chaque module devient un lien vers sa première rubrique utilisable |
+
+La protection contre le clickjacking reste en place : toute origine non listée est refusée.
+
+### Vérifications
+
+| Contrôle | Résultat |
+|---|---|
+| Application dans une iframe tierce, session ouverte | tableau de bord affiché, module déplié au clic, navigation vers `/commandes` OK |
+| En-tête `Content-Security-Policy` | présent sur les pages **et** sur l'API |
+| Cookie de session | `SameSite=None; Secure` quand `SESSION_SAME_SITE=none`, `Lax` par défaut |
+| Test E2E dédié | `e2e/cadre-tiers.spec.ts` — verrouille l'encadrement, le SameSite et la manipulation dans le cadre |
+| Playwright — suite complète | **118 réussis / 0 échec** |
+| Vitest | **457 réussis / 7 ignorés** — un échec préexistant, reproduit à l'identique sans les modifications (`labels-real-shop.test.ts`, qui dépend de l'état live des commandes chez Jumia) |
+
+### Note
+
+Le serveur de production doit être lancé avec `SESSION_SAME_SITE=none` pour que la session
+survive à l'aperçu ; en production, le défaut `Lax` est conservé.

@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Navigation en huit modules — planches</title>
+    <style>
+      :root {
+        --fond: #0b1220;
+        --carte: #131c2e;
+        --bord: #24304a;
+        --texte: #e8edf7;
+        --muet: #93a1bb;
+        --accent: #4fd1c5;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 2rem 1.5rem 4rem;
+        background: var(--fond);
+        color: var(--texte);
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      header { max-width: 1400px; margin: 0 auto 2rem; }
+      h1 { font-size: 1.6rem; margin: 0 0 .4rem; }
+      .sous { color: var(--muet); font-size: .95rem; margin: 0; line-height: 1.5; }
+      .legende {
+        margin-top: 1rem;
+        display: inline-flex;
+        align-items: center;
+        gap: .5rem;
+        background: #16233c;
+        border: 1px solid var(--bord);
+        border-radius: 999px;
+        padding: .45rem .95rem;
+        font-size: .85rem;
+        color: var(--muet);
+      }
+      .pastille {
+        width: .55rem; height: .55rem; border-radius: 50%;
+        background: var(--accent);
+      }
+      .grille {
+        max-width: 1400px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+        gap: 1.25rem;
+      }
+      figure {
+        margin: 0;
+        background: var(--carte);
+        border: 1px solid var(--bord);
+        border-radius: 14px;
+        overflow: hidden;
+        cursor: zoom-in;
+        transition: border-color .15s ease, transform .15s ease;
+      }
+      figure:hover { border-color: var(--accent); transform: translateY(-2px); }
+      figure img { display: block; width: 100%; height: auto; }
+      figcaption { padding: .8rem 1rem 1rem; border-top: 1px solid var(--bord); }
+      .num {
+        display: inline-block;
+        font-size: .7rem;
+        letter-spacing: .08em;
+        color: var(--accent);
+        text-transform: uppercase;
+        margin-bottom: .3rem;
+      }
+      .titre { font-weight: 600; font-size: .98rem; margin: 0 0 .25rem; }
+      .detail { color: var(--muet); font-size: .82rem; margin: 0; line-height: 1.45; }
+      .vide {
+        max-width: 1400px; margin: 0 auto; color: var(--muet);
+        font-size: .9rem;
+      }
+      /* Visionneuse plein écran */
+      .voile {
+        position: fixed; inset: 0; z-index: 50;
+        background: rgba(4, 8, 16, .93);
+        display: none;
+        align-items: center; justify-content: center;
+        padding: 1.5rem;
+      }
+      .voile.ouvert { display: flex; }
+      .voile img {
+        max-width: 96vw; max-height: 86vh;
+        border-radius: 10px;
+        border: 1px solid var(--bord);
+      }
+      .fermer {
+        position: absolute; top: 1rem; right: 1rem;
+        background: #1c2842; color: var(--texte);
+        border: 1px solid var(--bord); border-radius: 10px;
+        padding: .5rem .9rem; font-size: .9rem; cursor: pointer;
+      }
+      .fermer:hover { border-color: var(--accent); }
+      .infos {
+        position: absolute; bottom: 1rem; left: 50%;
+        transform: translateX(-50%);
+        background: #16233c; border: 1px solid var(--bord);
+        border-radius: 10px; padding: .5rem 1rem;
+        font-size: .85rem; color: var(--muet);
+      }
+      .fleche {
+        position: absolute; top: 50%; transform: translateY(-50%);
+        background: #1c2842; color: var(--texte);
+        border: 1px solid var(--bord); border-radius: 50%;
+        width: 2.6rem; height: 2.6rem; font-size: 1.2rem;
+        cursor: pointer; line-height: 1;
+      }
+      .fleche:hover { border-color: var(--accent); }
+      .gauche { left: 1rem; }
+      .droite { right: 1rem; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Navigation en huit modules — planches de contrôle</h1>
+      <p class="sous">
+        Onze captures prises sur le build de production, en 1440 × 900. Cliquez sur une
+        planche pour l’agrandir ; les flèches permettent de passer d’une planche à l’autre.
+      </p>
+      <div class="legende"><span class="pastille"></span> Débordement horizontal du menu déroulant : 0 px</div>
+    </header>
+
+    <div class="grille" id="grille"></div>
+
+    <div class="voile" id="voile">
+      <button class="fermer" id="fermer">Fermer ✕</button>
+      <button class="fleche gauche" id="gauche">‹</button>
+      <img id="grande" alt="" />
+      <button class="fleche droite" id="droite">›</button>
+      <div class="infos" id="infos"></div>
+    </div>
+
+    <script>
+      const PLANCHES = [
+        {
+          src: "../captures/nav-modules.png",
+          titre: "Vue d’ensemble des huit modules",
+          detail:
+            "Les huit modules répartis en quatre familles (Pilotage, Commerce, Finances & analyses, Système). Le tableau de bord affiche les quatre indicateurs clés.",
+        },
+        {
+          src: "../captures/nav-ventes.png",
+          titre: "Ventes & commandes",
+          detail:
+            "Module déplié : Commandes, Expéditions & retours, Villes & localités. Aucune vue à plat dans la barre latérale.",
+        },
+        {
+          src: "../captures/nav-boutiques.png",
+          titre: "Boutiques & plateformes",
+          detail:
+            "Boutiques Jumia, Ajouter un produit, et Réseaux sociaux avec son badge « Bientôt » : annoncée, jamais cliquable.",
+        },
+        {
+          src: "../captures/nav-catalogue.png",
+          titre: "Catalogue & stocks",
+          detail:
+            "Deux rubriques seulement : Produits & catalogue (menu déroulant compact) et Gestion du stock (onglets internes).",
+        },
+        {
+          src: "../captures/nav-finances.png",
+          titre: "Finances & comptabilité",
+          detail:
+            "Vue financière, Gestion comptable (badge « Bientôt ») et Exports financiers. Gestion comptable partage /finances avec la vue financière : le hash les distingue.",
+        },
+        {
+          src: "../captures/nav-rapports.png",
+          titre: "Analyses & rapports",
+          detail: "Deux rubriques : Rapports et Téléchargements.",
+        },
+        {
+          src: "../captures/nav-automatisation.png",
+          titre: "Automatisation & IA",
+          detail:
+            "Assistante MIMI et Automatisations & alertes — cette dernière regroupe Règles, Tâches planifiées et Notifications.",
+        },
+        {
+          src: "../captures/nav-administration.png",
+          titre: "Administration",
+          detail:
+            "Utilisateurs & accès, Suivi & sécurité, et Paramètres (badge « Bientôt »).",
+        },
+        {
+          src: "../captures/nav-selecteur-vues.png",
+          titre: "Sélecteur de vues — menu déroulant compact",
+          detail:
+            "Ouvert sur « Produits & catalogue » : Produits, Catégories, Prix, Stocks. La vue active est cochée. Débordement horizontal mesuré : 0 px.",
+        },
+        {
+          src: "../captures/nav-notifications-cloche.png",
+          titre: "Accès direct aux notifications",
+          detail:
+            "La cloche ouvre le panneau des dernières notifications, avec « Préférences » (ancré) et « Tout voir » vers la page complète.",
+        },
+        {
+          src: "../captures/nav-indicateurs-financiers.png",
+          titre: "Indicateurs financiers — ancre ciblée",
+          detail:
+            "L’adresse /dashboard#indicateurs positionne la vue sur le KPI « Net à verser (Jumia) », pas seulement sur la page.",
+        },
+      ];
+
+      const grille = document.getElementById("grille");
+      const voile = document.getElementById("voile");
+      const grande = document.getElementById("grande");
+      const infos = document.getElementById("infos");
+      let index = 0;
+
+      PLANCHES.forEach((planche, i) => {
+        const figure = document.createElement("figure");
+        figure.innerHTML =
+          '<img src="' +
+          planche.src +
+          '" alt="' +
+          planche.titre +
+          '" loading="lazy" />' +
+          "<figcaption>" +
+          '<span class="num">Planche ' +
+          String(i + 1).padStart(2, "0") +
+          " / " +
+          PLANCHES.length +
+          "</span>" +
+          '<p class="titre">' +
+          planche.titre +
+          "</p>" +
+          '<p class="detail">' +
+          planche.detail +
+          "</p>" +
+          "</figcaption>";
+        figure.addEventListener("click", () => ouvrir(i));
+        grille.appendChild(figure);
+      });
+
+      function ouvrir(i) {
+        index = (i + PLANCHES.length) % PLANCHES.length;
+        const planche = PLANCHES[index];
+        grande.src = planche.src;
+        grande.alt = planche.titre;
+        infos.textContent =
+          planche.titre + " — " + (index + 1) + " / " + PLANCHES.length;
+        voile.classList.add("ouvert");
+      }
+
+      function fermer() {
+        voile.classList.remove("ouvert");
+      }
+
+      document.getElementById("fermer").addEventListener("click", fermer);
+      document.getElementById("gauche").addEventListener("click", (e) => {
+        e.stopPropagation();
+        ouvrir(index - 1);
+      });
+      document.getElementById("droite").addEventListener("click", (e) => {
+        e.stopPropagation();
+        ouvrir(index + 1);
+      });
+      voile.addEventListener("click", (e) => {
+        if (e.target === voile) fermer();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (!voile.classList.contains("ouvert")) return;
+        if (e.key === "Escape") fermer();
+        if (e.key === "ArrowLeft") ouvrir(index - 1);
+        if (e.key === "ArrowRight") ouvrir(index + 1);
+      });
+    </script>
+  </body>
+</html>
