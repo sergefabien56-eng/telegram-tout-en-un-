@@ -193,10 +193,11 @@ npm run captures:production   # → captures/prod-*.png
 
 | Élément | Valeur |
 |---|---|
-| Commit publié | `df31a7cebe0e1cd1494d771db7277ba8988eb80c` (`df31a7c`) |
+| Commit de refonte | `df31a7cebe0e1cd1494d771db7277ba8988eb80c` (`df31a7c`) — navigation, interactivité, encadrement |
+| Commit en ligne | `a7cf209d0a202288be52a00eb6f87e4deda63f77` (`a7cf209`) — refonte + outillage de validation |
 | Commit précédent en ligne | `618bb34588b3aff8d32cbac9f8dd5debed81ac12` |
 | Chaîne de publication | push `main` → CI (`lint`, `typecheck`, `unit`, `build`, `e2e-smoke`) verte → workflow « Déploiement Render » → build Render |
-| Commit vérifié en ligne | `/api/health` → `df31a7cebe0e1cd1494d771db7277ba8988eb80c` ✅ |
+| Commit vérifié en ligne | `/api/health` → `a7cf209d0a202288be52a00eb6f87e4deda63f77` ✅ |
 | Validation de production | `scripts/smoke-production.mjs` → **21 succès / 0 échec** |
 | Captures | `captures/prod-*.png` (6 captures de la production publiée) |
 

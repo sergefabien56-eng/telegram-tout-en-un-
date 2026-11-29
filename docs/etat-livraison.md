@@ -1028,7 +1028,8 @@ La refonte de navigation et les correctifs d'interactivité sont **en ligne**.
 | Élément | Valeur |
 |---|---|
 | Branche | `main` |
-| Commit | `df31a7cebe0e1cd1494d771db7277ba8988eb80c` (`df31a7c`) |
+| Commit de refonte | `df31a7cebe0e1cd1494d771db7277ba8988eb80c` (`df31a7c`) |
+| Commit en ligne | `a7cf209d0a202288be52a00eb6f87e4deda63f77` (`a7cf209`) — refonte + outillage de validation |
 | Commit précédent en ligne | `618bb34588b3aff8d32cbac9f8dd5debed81ac12` |
 | Production | https://tout-en-un-business-manager.onrender.com |
 
@@ -1042,6 +1043,9 @@ La refonte de navigation et les correctifs d'interactivité sont **en ligne**.
    `/api/health` serve le commit attendu** — un simple `status=ok` ne prouve rien, l'ancienne
    instance répond encore pendant un déploiement.
 4. **Vérification** : `/api/health` → `"commit":"df31a7cebe0e1cd1494d771db7277ba8988eb80c"`.
+5. Second push `a7cf209` (outillage de validation + documentation), même chaîne :
+   CI `46318161669` verte → déploiement `46318299716` réussi →
+   `/api/health` → `"commit":"a7cf209d0a202288be52a00eb6f87e4deda63f77"`.
 
 ## Validation des parcours sur la production
 

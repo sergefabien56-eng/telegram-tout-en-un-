@@ -43,3 +43,6 @@ docs/demo-apercu.html
 # se régénèrent par `npm run captures:production`, mais ne sont jamais
 # commitées — le dépôt est public.
 captures/prod-*.png
+
+# Captures de l’aperçu encadré : mêmes données métier que les captures de production.
+captures/apervu-*.png
