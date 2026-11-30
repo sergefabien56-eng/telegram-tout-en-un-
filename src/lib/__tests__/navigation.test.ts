@@ -146,7 +146,7 @@ describe("navigation.config", () => {
       .filter((rubric) => rubric.soon)
       .map((rubric) => rubric.label)
       .sort();
-    expect(soon).toEqual(["Gestion comptable", "Paramètres", "Réseaux sociaux"]);
+    expect(soon).toEqual(["Gestion comptable", "Réseaux sociaux"]);
 
     const vuesSoon = rubriques
       .flatMap((rubric) => rubric.views)
@@ -156,7 +156,6 @@ describe("navigation.config", () => {
     expect(vuesSoon).toEqual([
       "Achats",
       "Dépenses",
-      "Paramètres",
       "Rapprochements",
       "Règles",
       "Réseaux sociaux",

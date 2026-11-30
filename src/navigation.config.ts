@@ -599,8 +599,7 @@ export const NAV_RUBRICS: Record<NavSection, NavRubric[]> = {
       href: "/parametres",
       icon: "Settings",
       section: "H",
-      soon: true,
-      views: [{ key: "settings", label: "Paramètres", href: "/parametres", soon: true }],
+      views: [{ key: "settings", label: "Paramètres", href: "/parametres" }],
     },
   ],
 };

@@ -40,13 +40,27 @@ test("L'application reste utilisable dans un cadre", async ({ page }) => {
   expect(csp).toContain("https://*.e2b.app");
   expect(csp).toContain("https://*.arena.ai");
 
-  // 2. Le cookie de session porte le SameSite attendu : `none` quand
-  //    l'aperçu l'exige, `lax` sinon.
+  // 2. Le cookie de session porte le SameSite annoncé par le serveur.
+  //    C'est l'en-tête `Set-Cookie` qui fait foi : le comparer à l'env du
+  //    lanceur de tests donnerait un faux échec dès que le serveur a été
+  //    démarré avec un autre environnement (ce qui est le cas de l'aperçu).
+  const reponseConnexion = await page.request.post("/api/auth/login", {
+    data: { email, password: "MotDePasse123" },
+  });
+  const setCookie = reponseConnexion.headers()["set-cookie"] ?? "";
+  // Le serveur écrit `SameSite=none`, le navigateur normalise en `None` :
+  // la comparaison ignore la casse.
+  const memeSite = (/SameSite=([A-Za-z]+)/i.exec(setCookie)?.[1] ?? "").toLowerCase();
+  expect(memeSite, "le serveur doit annoncer un SameSite").toMatch(/^(none|lax|strict)$/);
+  // Si l'environnement du lanceur impose `none`, le serveur doit suivre.
+  if (process.env.SESSION_SAME_SITE === "none") {
+    expect(memeSite).toBe("none");
+  }
+
   const cookie = (await page.context().cookies()).find((c) => c.name === "teu_session");
   expect(cookie, "le cookie de session doit être posé").toBeTruthy();
-  const attendu = process.env.SESSION_SAME_SITE === "none" ? "None" : "Lax";
-  expect(cookie!.sameSite).toBe(attendu);
-  if (cookie!.sameSite === "None") {
+  expect(cookie!.sameSite.toLowerCase()).toBe(memeSite);
+  if (memeSite === "none") {
     // `SameSite=None` n'est accepté qu'avec `Secure`.
     expect(cookie!.secure).toBe(true);
   }
@@ -78,8 +92,10 @@ test("L'application reste utilisable dans un cadre", async ({ page }) => {
   await module.click();
   await expect(module).toHaveAttribute("aria-expanded", "true");
 
-  // La navigation vers une rubrique aboutit.
+  // La navigation vers une rubrique aboutit. La navigation est **côté
+  // client** : l'URL du cadre change quand la page cible est servie, pas
+  // au moment du clic — on attend donc l'URL, pas un délai fixe.
   await cadre!.getByRole("link", { name: "Commandes", exact: true }).first().click();
-  await page.waitForTimeout(1500);
+  await cadre!.waitForURL(/\/commandes/, { timeout: 30_000 });
   expect(cadre!.url()).toContain("/commandes");
 });

@@ -284,7 +284,7 @@ rubrique, et son adresse reste **directement accessible**.
 | Règles / Tâches planifiées / Notifications | **Automatisation & IA** › Automatisations & alertes | Règles *(à venir)*, Tâches planifiées *(à venir)*, Notifications | `/regles`, `/taches`, `/notifications` |
 | Utilisateurs / Rôles / Membres | **Administration** › Utilisateurs & accès | Utilisateurs, Rôles, Membres de la boutique | `/utilisateurs`, `/roles`, `/admin#membres` |
 | Journal d'activité / Système / Diagnostic / Sécurité | **Administration** › Suivi & sécurité | Journal d'activité, Système, Diagnostic des boutiques, Sécurité du compte | `/admin#journal`, `/sante`, `/admin/diagnostics`, `/securite` |
-| Paramètres | **Administration** › Paramètres *(à venir)* | Paramètres | `/parametres` |
+| Paramètres | **Administration** › Paramètres | Paramètres | `/parametres` |
 
 Les anciennes adresses qui n'existaient plus restent **redirigées** vers leur
 destination actuelle (`/commandes/factures` → étiquettes d'expédition, etc.) : aucun lien
@@ -459,6 +459,36 @@ la connexion à chaque navigation, et l'aperçu serait inutilisable.
 
 Le réglage n'est **jamais** forcé par défaut : c'est une variable d'environnement, posée
 explicitement par l'environnement qui encadre l'application.
+
+---
+
+## 6 ter. La page Paramètres (`/parametres`)
+
+La rubrique **Paramètres** (module Administration, famille Système) n'était qu'un emplacement
+réservé. Elle est devenue une **vraie page**, ouverte à tout utilisateur connecté : ces
+réglages ne dépendent d'aucun rôle.
+
+| Section | Contenu | Réglable ici ? |
+|---|---|---|
+| Profil | nom affiché, adresse e-mail | **nom** seulement |
+| Apparence | thème en cours | non — la page `/apparence` règle le thème |
+| Notifications | canaux et types d'alertes actifs | non — la page `/notifications` les règle |
+| Sécurité | état de la double authentification | non — la page `/securite` l'active |
+| Sessions actives | navigateurs encore connectés | **oui** — une session peut être fermée |
+
+Deux règles ont guidé cette page :
+
+1. **Aucun réglage ne doit être creux.** La langue (`locale`) et le fuseau horaire
+   (`timezone`) existent dans la base mais ne sont lus nulle part : les proposer serait
+   promettre un effet qui n'existe pas. Seuls le **nom affiché** — qui apparaît dans le menu
+   du compte, sur le web comme dans la Mini App — et les **sessions** sont modifiables ici.
+2. **Aucun réglage n'est dupliqué.** Apparence, notifications et sécurité gardent leurs pages
+   ; Paramètres les **rassemble** et montre leur état réel, puis renvoie à la page qui les
+   porte. Une seule source, jamais deux.
+
+La session courante est signalée (« Cette session ») et ne peut pas être fermée depuis cette
+page : la fermer, ce serait se déconnecter sans le vouloir. La révocation de la session
+courante est refusée par l'API, pas seulement masquée dans l'interface.
 
 ---
 

@@ -1070,3 +1070,74 @@ par `npm run captures:production`.
 > ⚠️ Ces captures montrent des **données métier réelles** (commandes, clients) : elles sont
 > ignorées par Git (`.gitignore`), car le dépôt est public. Le script est commité, la
 > régénération est immédiate.
+
+---
+
+# Rubrique « Paramètres » développée — 30/11/2026
+
+## Ce qui change
+
+La rubrique **Paramètres** (module Administration, famille Système) n'était qu'un emplacement
+réservé : annoncée « à venir », sans lien, et `/parametres` répondait 404. Elle est devenue une
+**vraie page**, ouverte à tout utilisateur connecté.
+
+| Avant | Après |
+|---|---|
+| « Paramètres » — bientôt, sans lien | un lien vers `/parametres` |
+| `/parametres` → 404 | une page complète, en cinq sections |
+| aucun réglage de compte | nom affiché et sessions ouvertes |
+
+## Ce que la page contient
+
+| Section | Contenu | Réglable ici ? |
+|---|---|---|
+| Profil | nom affiché, adresse e-mail | **nom** seulement |
+| Apparence | thème en cours | non — `/apparence` règle le thème |
+| Notifications | canaux et types d'alertes actifs | non — `/notifications` les règle |
+| Sécurité | état de la double authentification | non — `/securite` l'active |
+| Sessions actives | navigateurs encore connectés | **oui** |
+
+## Deux règles tenues
+
+1. **Aucun réglage creux.** `locale` et `timezone` existent en base mais ne sont lus nulle part :
+   les proposer aurait promis un effet qui n'existe pas. Seuls le nom affiché — qui apparaît
+   dans le menu du compte, sur le web comme dans la Mini App — et les sessions sont modifiables.
+2. **Aucun réglage dupliqué.** Apparence, notifications et sécurité gardent leurs pages ;
+   Paramètres les rassemble avec leur état réel et renvoie à la page qui les porte.
+
+La session courante est signalée et **ne peut pas** être fermée depuis cette page : la
+révocation de la session courante est refusée par l'API (400), pas seulement masquée dans
+l'interface.
+
+## Ce qui a été ajouté
+
+| Fichier | Rôle |
+|---|---|
+| `src/lib/account.ts` | identité du compte, sessions actives, révocation |
+| `src/app/api/account/profile/route.ts` | `PUT` — enregistre le nom affiché |
+| `src/app/api/account/sessions/route.ts` | `GET` — sessions actives |
+| `src/app/api/account/sessions/[id]/route.ts` | `DELETE` — ferme une session |
+| `src/app/(app)/parametres/page.tsx` | la page |
+| `src/components/account-profile-form.tsx` | formulaire du nom affiché |
+| `src/components/account-sessions.tsx` | liste des sessions, fermeture |
+| `e2e/parametres.spec.ts` | 4 tests : lien réel, enregistrement du nom, sessions, garde de l'API |
+
+Les deux actions sensibles sont journalisées : `account.profile_updated` et
+`account.session_revoked`.
+
+## Tests
+
+| Contrôle | Résultat |
+|---|---|
+| `e2e/parametres.spec.ts` | **4 réussis / 0 échec** |
+| `e2e/navigation-modules.spec.ts` (modifié) | **8 réussis / 0 échec** |
+| `src/lib/__tests__/navigation.test.ts` (modifié) | **13 réussis / 0 échec** |
+
+Les tests modifiés l'ont été parce que « Paramètres » n'est plus une fonction à venir : il
+n'est plus dans la liste des vues « à venir », et `/parametres` doit maintenant exister.
+
+## Captures
+
+`captures/nav-parametres-*.png` — page entière, profil, sessions, et la rubrique dans la
+barre latérale (un vrai lien, plus « à venir »). Régénérables par
+`npm run captures:parametres`.

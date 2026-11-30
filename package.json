@@ -26,7 +26,8 @@
     "captures": "node scripts/captures.mjs docs/captures",
     "captures:navigation": "node scripts/captures-navigation.mjs captures",
     "captures:production": "node scripts/captures-production.mjs captures",
-    "smoke:production": "node scripts/smoke-production.mjs"
+    "smoke:production": "node scripts/smoke-production.mjs",
+    "captures:parametres": "node scripts/captures-parametres.mjs captures"
   },
   "dependencies": {
     "@neon/config": "^1.14.6",

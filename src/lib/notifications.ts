@@ -1,12 +1,27 @@
 import { getDb, schema } from "@/db";
 import { and, desc, eq, sql } from "drizzle-orm";
+import {
+  NOTIFICATION_CHANNELS,
+  NOTIFICATION_TYPES,
+  type NotificationChannel,
+  type NotificationType,
+} from "@/lib/notification-labels";
 
-/** Canaux et types de notification réellement gérés. */
-export const NOTIFICATION_CHANNELS = ["web", "telegram"] as const;
-export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+/**
+ * Canaux, types et libellés des notifications.
+ *
+ * Ils sont définis dans un module **sans base de données**, pour être
+ * importables aussi bien par un composant client que par un composant
+ * serveur ; ils sont ré-exportés ici pour les usages côté serveur.
+ */
+export {
+  NOTIFICATION_CHANNELS,
+  NOTIFICATION_TYPES,
+  NOTIFICATION_CHANNEL_LABELS,
+  NOTIFICATION_TYPE_LABELS,
+} from "@/lib/notification-labels";
 
-export const NOTIFICATION_TYPES = ["order", "stock", "finance", "shop", "system"] as const;
-export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+export type { NotificationChannel, NotificationType } from "@/lib/notification-labels";
 
 export type NotificationPref = {
   channel: NotificationChannel;

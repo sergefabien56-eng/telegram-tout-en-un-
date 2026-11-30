@@ -56,7 +56,7 @@ const MODULES = [
 ] as const;
 
 /** Vues qui ne sont pas encore développées : signalées, jamais cliquables. */
-const A_VENIR = ["Réseaux sociaux", "Gestion comptable", "Paramètres"];
+const A_VENIR = ["Réseaux sociaux", "Gestion comptable"];
 
 /** Prépare un compte propriétaire avec une boutique (toutes permissions). */
 async function preparer(page: Page, prefixe: string) {
@@ -130,6 +130,7 @@ test.describe("Navigation — huit modules", () => {
       ["Automatisation & IA", "Automatisations & alertes", /\/notifications$/],
       ["Administration", "Utilisateurs & accès", /\/utilisateurs$/],
       ["Administration", "Suivi & sécurité", /\/admin$/],
+      ["Administration", "Paramètres", /\/parametres$/],
     ];
 
     for (const [module, rubrique, url] of attendus) {
@@ -162,7 +163,7 @@ test.describe("Navigation — huit modules", () => {
       await expect(aside.getByRole("link", { name: libelle, exact: true })).toHaveCount(0);
     }
     // Un emplacement réservé n'est jamais une page qui « existe déjà ».
-    for (const chemin of ["/parametres", "/boutiques/reseaux-sociaux"]) {
+    for (const chemin of ["/boutiques/reseaux-sociaux"]) {
       const reponse = await page.request.get(chemin);
       expect(reponse.status(), `${chemin} ne doit pas exister`).toBeGreaterThanOrEqual(400);
     }
@@ -213,6 +214,7 @@ test.describe("Navigation — huit modules", () => {
       ["/admin", "Administration"],
       ["/sante", "Système"],
       ["/securite", "Sécurité du compte"],
+      ["/parametres", "Paramètres"],
     ] as [string, string][]) {
       const reponse = await page.request.get(href);
       expect(reponse.status(), `${href} doit répondre`).toBe(200);

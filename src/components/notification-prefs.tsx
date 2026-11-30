@@ -1,6 +1,12 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import {
+  NOTIFICATION_CHANNELS,
+  NOTIFICATION_CHANNEL_LABELS,
+  NOTIFICATION_TYPES,
+  NOTIFICATION_TYPE_LABELS,
+} from "@/lib/notification-labels";
 
 export type PrefRow = {
   channel: "web" | "telegram";
@@ -8,18 +14,16 @@ export type PrefRow = {
   enabled: boolean;
 };
 
-const TYPES: { key: PrefRow["type"]; label: string }[] = [
-  { key: "order", label: "Commandes" },
-  { key: "stock", label: "Stocks" },
-  { key: "finance", label: "Finances" },
-  { key: "shop", label: "Boutiques" },
-  { key: "system", label: "Système" },
-];
+/** Les libellés viennent de la lib : une seule source de vérité. */
+const TYPES: { key: PrefRow["type"]; label: string }[] = NOTIFICATION_TYPES.map((key) => ({
+  key,
+  label: NOTIFICATION_TYPE_LABELS[key],
+}));
 
-const CHANNELS: { key: PrefRow["channel"]; label: string }[] = [
-  { key: "web", label: "Web" },
-  { key: "telegram", label: "Telegram" },
-];
+const CHANNELS: { key: PrefRow["channel"]; label: string }[] = NOTIFICATION_CHANNELS.map((key) => ({
+  key,
+  label: NOTIFICATION_CHANNEL_LABELS[key],
+}));
 
 /** Préférences de notification : une case par canal et par type. */
 export function NotificationPrefs({ initial }: { initial: PrefRow[] }) {
