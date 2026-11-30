@@ -868,6 +868,166 @@ export const payoutStatements = pgTable(
     index("payout_statements_shop_created_idx").on(t.shopId, t.remoteCreatedAt),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// GESTION COMPTABLE — dépenses, achats, rapprochements
+//
+// Ces trois vues (Dépenses, Achats, Rapprochements) viennent de la **saisie
+// du vendeur** : Jumia ne fournit ni dépense, ni bon de commande, ni détail
+// de relevé. Tout ce qui est enregistré ici est donc une donnée saisie,
+// conservée avec son auteur et sa date — jamais un chiffre reconstruit.
+//
+// Voir `docs/gestion-comptable.md` pour les règles de rapprochement.
+// ---------------------------------------------------------------------------
+
+/**
+ * DÉPENSE — sortie de trésorerie saisie par le vendeur.
+ *
+ * Le montant est un entier en unités mineures (R3), jamais un flottant.
+ * `incurredAt` est la date d'engagement de la dépense : c'est elle qui sert
+ * au rapprochement (voir `src/lib/accounting/reconciliation.ts`).
+ */
+export const expenses = pgTable(
+  "expenses",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    /** Intitulé libre de la dépense (« Carburant moto livraison »). */
+    label: text("label").notNull(),
+    /** Catégorie d'analyse : logistique, emballage, marketing… */
+    category: text("category").notNull(),
+    amountMinor: integer("amount_minor").notNull(),
+    currency: text("currency").notNull().default("XOF"),
+    /** Date d'engagement de la dépense. */
+    incurredAt: timestamp("incurred_at", { withTimezone: true }).notNull(),
+    /** Fournisseur payé (libellé libre). */
+    supplier: text("supplier"),
+    /** Référence du justificatif (numéro de facture, reçu…). */
+    reference: text("reference"),
+    note: text("note"),
+    /** Auteur de la saisie : la traçabilité est portée par la donnée. */
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("expenses_shop_date_idx").on(t.shopId, t.incurredAt),
+    index("expenses_shop_category_idx").on(t.shopId, t.category),
+  ],
+);
+
+/**
+ * ACHAT — bon de commande ou facture fournisseur.
+ *
+ * Le total n'est **pas** stocké : il se déduit des lignes. Une somme
+ * redondante finirait par diverger de ses lignes ; ici, la seule vérité est
+ * la ligne.
+ */
+export const purchases = pgTable(
+  "purchases",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    supplierName: text("supplier_name").notNull(),
+    /** Référence du bon de commande ou de la facture fournisseur. */
+    reference: text("reference"),
+    /** Date d'achat : elle sert au rapprochement de trésorerie. */
+    purchasedAt: timestamp("purchased_at", { withTimezone: true }).notNull(),
+    currency: text("currency").notNull().default("XOF"),
+    /** `received` (reçu) ou `cancelled` (annulé). */
+    status: text("status").notNull().default("received"),
+    note: text("note"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("purchases_shop_date_idx").on(t.shopId, t.purchasedAt),
+    index("purchases_shop_status_idx").on(t.shopId, t.status),
+  ],
+);
+
+/**
+ * LIGNE D'ACHAT — un article acheté, à son prix d'achat réel.
+ *
+ * `unitPriceMinor` est le prix **payé** au moment de l'achat : c'est lui qui
+ * sert au coût de revient. Le prix d'achat du catalogue
+ * (`product_variants.purchase_price_minor`) reste une référence distincte ;
+ * l'écart entre les deux est affiché, jamais corrigé automatiquement.
+ */
+export const purchaseLines = pgTable(
+  "purchase_lines",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    purchaseId: uuid("purchase_id")
+      .notNull()
+      .references(() => purchases.id, { onDelete: "cascade" }),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    /** Déclinaison concernée, si elle est identifiée dans le catalogue. */
+    variantId: uuid("variant_id").references(() => productVariants.id, {
+      onDelete: "set null",
+    }),
+    /** SKU vendeur, figé au moment de la saisie (le catalogue peut évoluer). */
+    sellerSku: text("seller_sku"),
+    /** Désignation libre de la ligne. */
+    description: text("description").notNull(),
+    quantity: integer("quantity").notNull(),
+    unitPriceMinor: integer("unit_price_minor").notNull(),
+    currency: text("currency").notNull().default("XOF"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("purchase_lines_purchase_idx").on(t.purchaseId),
+    index("purchase_lines_shop_idx").on(t.shopId),
+  ],
+);
+
+/**
+ * RAPPROCHEMENT FIGÉ — trace auditable d'un rapprochement calculé.
+ *
+ * Le rapprochement lui-même est **recalculé** à la demande à partir des
+ * données vivantes (déterministe, sans état). Cette table en garde une
+ * **photographie** : ce qui était rapproché à une date donnée, avec
+ * l'empreinte des données utilisées. On peut ainsi comparer une photo à
+ * l'état courant et savoir si les données ont bougé depuis.
+ */
+export const reconciliationRuns = pgTable(
+  "reconciliation_runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    /** Périmètre figé (`cash` : relevés + dépenses + achats de la boutique). */
+    scope: text("scope").notNull(),
+    periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
+    periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
+    currency: text("currency").notNull().default("XOF"),
+    /** Empreinte des entrées : identique ⇒ le rapprochement est identique. */
+    fingerprint: text("fingerprint").notNull(),
+    statementsCount: integer("statements_count").notNull().default(0),
+    matchedCount: integer("matched_count").notNull().default(0),
+    unmatchedCount: integer("unmatched_count").notNull().default(0),
+    /** Montant des sorties non couvertes par un encaissement. */
+    unmatchedAmountMinor: integer("unmatched_amount_minor").notNull().default(0),
+    /** Encaissements non encore affectés à une sortie. */
+    surplusMinor: integer("surplus_minor").notNull().default(0),
+    /** Détail complet du rapprochement (éléments rapprochés et non rapprochés). */
+    detail: jsonb("detail").notNull(),
+    generatedById: uuid("generated_by_id").references(() => users.id, { onDelete: "set null" }),
+    generatedAt: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("reconciliation_runs_shop_idx").on(t.shopId, t.generatedAt),
+    index("reconciliation_runs_fingerprint_idx").on(t.shopId, t.fingerprint),
+  ],
+);
 // ---------------------------------------------------------------------------
 // MIMI — assistante IA (Phase 2)
 // ---------------------------------------------------------------------------

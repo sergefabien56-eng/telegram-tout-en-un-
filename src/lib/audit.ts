@@ -47,7 +47,14 @@ export type AuditAction =
   | "shop.data_exported"
   | "product.purchase_price_updated"
   | "shop.catalog_refreshed"
-  | "product.publication_requested";
+  | "product.publication_requested"
+  | "accounting.expense_created"
+  | "accounting.expense_updated"
+  | "accounting.expense_deleted"
+  | "accounting.purchase_created"
+  | "accounting.purchase_updated"
+  | "accounting.purchase_deleted"
+  | "accounting.reconciliation_snapshotted";
 
 export type AuditResult = "success" | "failure" | "blocked";
 

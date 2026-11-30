@@ -21,6 +21,7 @@
 | 13  | [proposition-architecture-fonctionnelle.md](proposition-architecture-fonctionnelle.md) | Proposition de refonte et architecture fonctionnelle cible |
 | 14  | [conception-pilotage.md](conception-pilotage.md)     | Conception de la nouvelle organisation du tableau de bord et du pilotage |
 | 15  | [matrice-etat-regressions.md](matrice-etat-regressions.md) | Matrice opérationnel / corrigé / nouveau / à venir, tests multi-support, régressions |
+| 16  | [gestion-comptable.md](gestion-comptable.md)       | Gestion comptable : Dépenses, Achats, Rapprochements, règles de rapprochement |
 
 ## Maquettes (présentation)
 

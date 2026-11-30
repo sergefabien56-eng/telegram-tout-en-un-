@@ -92,8 +92,50 @@ bénéfice_net = chiffre_affaires_net_vendeur
 
 - **CA livré** = somme des commandes `delivered` (on ne mélange pas les statuts).
 - **Retours** : `returns` (qty, refund) et réintégration en stock **seulement après contrôle** (`restocked = true`).
-- **Rapprochement** : `finance_transactions` (Jumia) ↔ `orders` ; une transaction non rapprochée reste signalée (`matched = false`).
+- **Rapprochement** : voir § 3.5 — implémenté sur les **versements Jumia** et les **sorties de trésorerie saisies**. Le rapprochement ligne à ligne `finance_transactions` ↔ `orders` **n'est pas possible** avec l'API Jumia actuelle (agrégat hebdomadaire sans détail) : il n'est donc pas simulé.
 - **Taux de change** : toute conversion enregistre le taux du jour.
+
+### 3.5 Rapprochement comptable (règles implémentées)
+
+> Version 1.0 — 22/11/2026. Détail complet dans `docs/gestion-comptable.md`.
+
+**A. Contrôles sur un relevé Jumia** (à partir des colonnes persistées) :
+
+```
+sous_total_1 = ca_articles + frais_totaux + autres_produits
+sous_total_2 = sous_total_1 + remboursements
+écart_clôture = clôture_publiée − (solde_ouverture + sous_total_2)
+```
+
+- Les frais de livraison sont **déjà compris** dans les frais totaux : ils ne s'ajoutent pas une seconde fois.
+- **La clôture publiée par Jumia reste la vérité comptable.** L'écart est un **contrôle affiché**, jamais une formule de remplacement.
+- Statut du versement : `rapproché`, `partiel`, `surverse`, `marqué payé sans montant`, `non versé`, `clôture négative`.
+
+**B. Rapprochement de trésorerie — premier entrant, premier sorti** :
+
+```
+encaissements = versements Jumia reçus (relevés payés, montant > 0)
+sorties      = dépenses saisies + achats saisis (annulés exclus)
+
+pour chaque sortie, dans l'ordre des dates :
+    consommer les encaissements encore disponibles, du plus ancien au plus récent
+```
+
+- Statut d'une sortie : `rapproché` (couverte en totalité), `partiel`, `non rapproché` (aucun encaissement disponible).
+- La page indique, pour chaque sortie, **le relevé qui la couvre**, et pour chaque encaissement, le montant affecté et le restant.
+- **Déterminisme** : à entrées identiques, résultat identique — fingerprint SHA-256 des entrées.
+
+**C. Commandes : pas de rapprochement ligne à ligne.**
+
+L'API `/payout-statement` renvoie un agrégat hebdomadaire, sans ligne de détail ni référence de commande ; la date de création d'une commande n'est pas sa date d'imputation comptable. Les essais sur données réelles (fenêtres journalières de 7 à 35 jours, décalages hebdomadaires de −3 à +3 semaines) ne reproduisent **jamais** le CA Jumia. La page mesure donc un **contrôle de périmètre** :
+
+```
+écart_périmètre = CA commandes livrées − CA articles des relevés Jumia
+```
+
+Cet écart **n'est pas une créance** : les deux séries n'ont ni la même date d'imputation, ni le même périmètre.
+
+**D. Coût de revient et marge.** Une marge n'est calculée que si la déclinaison possède **un prix de vente et un prix d'achat**. Tant qu'un seul article vendu et livré n'a pas de prix d'achat, la marge globale **n'est pas publiée**.
 
 ---
 

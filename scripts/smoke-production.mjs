@@ -234,6 +234,27 @@ try {
   const champNom = await page.locator("#account-full-name").count();
   record("Le nom affiché est modifiable", champNom > 0, "");
 
+  // --- La rubrique Gestion comptable (Dépenses · Achats · Rapprochements) ---
+  await page.goto(`${BASE}/depenses`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  const titreDepenses = await page.getByRole("heading", { name: "Dépenses", level: 1 }).count();
+  record("La page Dépenses s'ouvre", titreDepenses > 0, "");
+  const ongletsCompta = await page.getByRole("tab").count();
+  record(
+    "La gestion comptable propose ses trois vues en onglets",
+    ongletsCompta === 3,
+    `${ongletsCompta} onglet(s)`,
+  );
+  for (const [chemin, titre] of [
+    ["/achats", "Achats"],
+    ["/rapprochements", "Rapprochements"],
+  ]) {
+    await page.goto(`${BASE}${chemin}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForTimeout(1200);
+    const present = await page.getByRole("heading", { name: titre, level: 1 }).count();
+    record(`La page ${titre} s'ouvre`, present > 0, "");
+  }
+
   // --- Notifications : la cloche ouvre le panneau, qui renvoie à la page ---
   await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded", timeout: 60_000 });
   await page.waitForTimeout(1200);

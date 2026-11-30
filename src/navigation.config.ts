@@ -407,32 +407,28 @@ export const NAV_RUBRICS: Record<NavSection, NavRubric[]> = {
     {
       key: "accounting",
       label: "Gestion comptable",
-      href: "/finances",
+      href: "/depenses",
       icon: "ScrollText",
       section: "E",
       permission: "finance:read",
-      soon: true,
       views: [
         {
           key: "finance-expenses",
           label: "Dépenses",
           href: "/depenses",
           permission: "finance:read",
-          soon: true,
         },
         {
           key: "finance-purchases",
           label: "Achats",
           href: "/achats",
           permission: "finance:read",
-          soon: true,
         },
         {
           key: "finance-reconcile",
           label: "Rapprochements",
           href: "/rapprochements",
           permission: "finance:read",
-          soon: true,
         },
       ],
     },
@@ -619,6 +615,10 @@ export type RubriqueMode = "menu" | "onglets";
 
 export const RUBRIC_MODES: Record<string, RubriqueMode> = {
   "stock-management": "onglets",
+  // La gestion comptable regroupe trois vues (Dépenses, Achats,
+  // Rapprochements) : elles sont proposées en onglets à l'intérieur de la
+  // page, pas en entrées de menu séparées.
+  accounting: "onglets",
 };
 
 /** Mode de présentation d'une rubrique (par défaut : menu déroulant). */

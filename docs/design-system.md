@@ -185,6 +185,16 @@ Le mode de présentation de chaque rubrique est écrit **une seule fois**, dans
 `navigation.config.ts` (`CATALOG_RUBRIQUE_MODES`) : les pages le lisent, elles ne le
 redéfinissent pas.
 
+Le module **« Finances et comptabilité »** (section E) suit la même règle : la
+rubrique **Gestion comptable** regroupe trois vues et les propose **en onglets
+internes**, comme la gestion du stock.
+
+| Rubrique | Présentation dans la page | Vues | Routes | Permission |
+|---|---|---|---|---|
+| **Vue financière** | **menu déroulant compact** | Vue financière, Relevés Jumia | `/finances`, `/finances#releves` | `finance:read` |
+| **Gestion comptable** | **onglets internes** | Dépenses, Achats, Rapprochements | `/depenses`, `/achats`, `/rapprochements` | `finance:read` |
+| **Exports financiers** | **menu déroulant compact** | Exports financiers | `/finances#export-finances` | `finance:read` |
+
 **Menu déroulant compact** (« Produits & catalogue ») :
 
 - un bouton compact porte le nom de la vue affichée ; il ouvre un menu court (les quatre
@@ -247,15 +257,14 @@ jamais corrigé automatiquement.
 | **Ventes & commandes** | Commandes · Expéditions & retours · Villes & localités | Toutes les commandes, À traiter, Clients · Expédiées, Retours · Villes & localités |
 | **Boutiques & plateformes** | Boutiques Jumia · Ajouter un produit · Réseaux sociaux *(à venir)* | Toutes les boutiques, Ajouter une boutique Jumia, Synchronisations · Ajouter un produit · Réseaux sociaux *(à venir)* |
 | **Catalogue & stocks** | Produits & catalogue · Gestion du stock | Produits, Catégories, Prix, Stocks · Mouvements, Entrepôts, Inventaires |
-| **Finances & comptabilité** | Vue financière · Gestion comptable *(à venir)* · Exports financiers | Vue financière, Relevés Jumia · Dépenses, Achats, Rapprochements *(à venir)* · Exports financiers |
+| **Finances & comptabilité** | Vue financière · Gestion comptable · Exports financiers | Vue financière, Relevés Jumia · Dépenses, Achats, Rapprochements · Exports financiers |
 | **Analyses & rapports** | Rapports · Téléchargements | Tous les rapports, Par boutique, Par produit, Rentabilité · Téléchargements, Exports de commandes |
 | **Automatisation & IA** | Assistante MIMI · Automatisations & alertes | Assistante MIMI · Règles *(à venir)*, Tâches planifiées *(à venir)*, Notifications |
 | **Administration** | Utilisateurs & accès · Suivi & sécurité · Paramètres *(à venir)* | Utilisateurs, Rôles, Membres de la boutique · Journal d'activité, Système, Diagnostic des boutiques, Sécurité du compte · Paramètres *(à venir)* |
 
 Une rubrique marquée « à venir » reste **visible** mais **jamais cliquable** : elle est
 signalée par un badge, sans lien mort et sans donnée simulée. Une rubrique qui partage une
-page avec une rubrique réelle (gestion comptable et vue financière, par exemple) est
-distinguée de l'autre par le **hash** de l'URL.
+page avec une rubrique réelle est distinguée de l'autre par le **hash** de l'URL.
 
 #### 4.1.4 Correspondance « ancienne vue → nouvelle rubrique »
 
@@ -276,7 +285,7 @@ rubrique, et son adresse reste **directement accessible**.
 | Produits / Catégories / Prix / Stocks | **Catalogue & stocks** › Produits & catalogue | Produits, Catégories, Prix, Stocks | `/produits`, `/categories`, `/prix`, `/stocks` |
 | Mouvements / Entrepôts / Inventaires | **Catalogue & stocks** › Gestion du stock | Mouvements, Entrepôts, Inventaires | `/mouvements`, `/entrepots`, `/inventaires` |
 | Finances / Relevés | **Finances & comptabilité** › Vue financière | Vue financière, Relevés Jumia | `/finances`, `/finances#releves` |
-| Dépenses / Achats / Rapprochements | **Finances & comptabilité** › Gestion comptable *(à venir)* | Dépenses, Achats, Rapprochements | `/depenses`, `/achats`, `/rapprochements` |
+| Dépenses / Achats / Rapprochements | **Finances & comptabilité** › Gestion comptable | Dépenses, Achats, Rapprochements | `/depenses`, `/achats`, `/rapprochements` |
 | Exports financiers | **Finances & comptabilité** › Exports financiers | Exports financiers | `/finances#export-finances` |
 | Rapports / Rentabilité | **Analyses & rapports** › Rapports | Tous les rapports, Par boutique, Par produit, Rentabilité | `/rapports`, `/rapports#boutique`, `/rapports#produit`, `/rentabilite` |
 | Téléchargements / Exports de commandes | **Analyses & rapports** › Téléchargements | Téléchargements, Exports de commandes | `/telechargements`, `/commandes/exports` |

@@ -56,7 +56,7 @@ const MODULES = [
 ] as const;
 
 /** Vues qui ne sont pas encore développées : signalées, jamais cliquables. */
-const A_VENIR = ["Réseaux sociaux", "Gestion comptable"];
+const A_VENIR = ["Réseaux sociaux"];
 
 /** Prépare un compte propriétaire avec une boutique (toutes permissions). */
 async function preparer(page: Page, prefixe: string) {
