@@ -269,7 +269,9 @@ try {
   );
   record(
     "La page Santé affiche l'état réel de la base",
-    /Base de données/.test(texteSante) && /Connectée/.test(texteSante),
+    // Le libellé est affiché en majuscules (CSS) : on compare sans tenir
+    // compte de la casse.
+    /base de données/i.test(texteSante) && /connectée/i.test(texteSante),
     "",
   );
 
