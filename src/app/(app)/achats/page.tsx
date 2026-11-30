@@ -110,9 +110,13 @@ export default async function AchatsPage({
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           label="Total des achats"
-          value={formatMoney(totalMinor, currency)}
+          value={purchases.length === 0 ? "—" : formatMoney(totalMinor, currency)}
           hint={
-            period ? `${period.label} · achats annulés exclus.` : "Achats annulés exclus du total."
+            purchases.length === 0
+              ? "Aucun achat sur la période : aucun total n'est calculé."
+              : period
+                ? `${period.label} · achats annulés exclus.`
+                : "Achats annulés exclus du total."
           }
         />
         <Kpi

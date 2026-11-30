@@ -140,18 +140,32 @@ export default async function RapprochementsPage({
         />
         <Kpi
           label="Sorties rapprochées"
-          value={formatMoney(result.totals.coveredMinor, currency)}
-          tone="success"
-          hint={`${result.outflows.filter((outflow) => outflow.status === "rapproche").length} sortie(s) couverte(s) par un versement.`}
+          value={
+            result.outflows.length === 0
+              ? "—"
+              : formatMoney(result.totals.coveredMinor, currency)
+          }
+          tone={result.outflows.length === 0 ? "default" : "success"}
+          hint={
+            result.outflows.length === 0
+              ? "Aucune sortie de trésorerie saisie : rien à rapprocher."
+              : `${result.outflows.filter((outflow) => outflow.status === "rapproche").length} sortie(s) couverte(s) par un versement.`
+          }
         />
         <Kpi
           label="Sorties non rapprochées"
-          value={formatMoney(result.totals.uncoveredMinor, currency)}
+          value={
+            result.outflows.length === 0
+              ? "—"
+              : formatMoney(result.totals.uncoveredMinor, currency)
+          }
           tone={result.totals.uncoveredMinor > 0 ? "warning" : "default"}
           hint={
-            unmatchedOutflows.length === 0
-              ? "Toutes les sorties sont couvertes."
-              : `${unmatchedOutflows.length} sortie(s) sans encaissement disponible à cette date.`
+            result.outflows.length === 0
+              ? "Aucune sortie de trésorerie saisie."
+              : unmatchedOutflows.length === 0
+                ? "Toutes les sorties saisies sont couvertes."
+                : `${unmatchedOutflows.length} sortie(s) sans encaissement disponible à cette date.`
           }
         />
         <Kpi

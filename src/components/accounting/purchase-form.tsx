@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { PURCHASE_STATUSES } from "@/lib/accounting/types";
+import { currencyLabel, PURCHASE_STATUSES } from "@/lib/accounting/types";
 
 type Line = {
   description: string;
@@ -196,7 +196,7 @@ export function PurchaseForm({ shopId, currency, canWrite, skus }: Props) {
               />
             </label>
             <label className="flex flex-col gap-1 text-xs font-medium text-muted sm:col-span-2">
-              Prix d&apos;achat ({currency})
+              Prix d&apos;achat ({currencyLabel(currency)})
               <input
                 value={line.unitPrice}
                 onChange={(event) => updateLine(index, { unitPrice: event.target.value })}
@@ -253,7 +253,8 @@ export function PurchaseForm({ shopId, currency, canWrite, skus }: Props) {
             Ajouter une ligne
           </button>
           <span className="text-sm text-muted">
-            Total calculé : <span className="font-medium text-night">{total}</span> {currency}
+            Total calculé : <span className="font-medium text-night">{total}</span>{" "}
+            {currencyLabel(currency)}
           </span>
         </div>
       </fieldset>

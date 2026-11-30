@@ -93,11 +93,13 @@ export default async function DepensesPage({
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           label="Total des dépenses"
-          value={formatMoney(totalMinor, currency)}
+          value={rows.length === 0 ? "—" : formatMoney(totalMinor, currency)}
           hint={
-            period
-              ? `${period.label} · ${rows.length} dépense${rows.length > 1 ? "s" : ""}.`
-              : `${rows.length} dépense${rows.length > 1 ? "s" : ""} sur toute la période.`
+            rows.length === 0
+              ? "Aucune dépense sur la période : aucun total n'est calculé."
+              : period
+                ? `${period.label} · ${rows.length} dépense${rows.length > 1 ? "s" : ""}.`
+                : `${rows.length} dépense${rows.length > 1 ? "s" : ""} sur toute la période.`
           }
         />
         <Kpi

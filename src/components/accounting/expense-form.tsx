@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { EXPENSE_CATEGORIES } from "@/lib/accounting/types";
+import { currencyLabel, EXPENSE_CATEGORIES } from "@/lib/accounting/types";
 
 type Props = {
   shopId: string;
@@ -109,7 +109,7 @@ export function ExpenseForm({ shopId, currency, canWrite }: Props) {
           </select>
         </label>
         <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-          Montant ({currency})
+          Montant ({currencyLabel(currency)})
           <input
             name="amount"
             required

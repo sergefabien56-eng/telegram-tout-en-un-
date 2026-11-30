@@ -125,7 +125,7 @@ test.describe("Gestion comptable", () => {
     await page.getByLabel("Désignation").fill("Sac kraft 30x40");
     await page.getByLabel("Quantité").fill("10");
     await page
-      .getByLabel(/^Prix d'achat \(XOF\)$/)
+      .getByLabel(/^Prix d'achat \(FCFA\)$/)
       .first()
       .fill("350");
 
@@ -133,7 +133,7 @@ test.describe("Gestion comptable", () => {
     await page.getByLabel("Désignation").nth(1).fill("Ruban adhésif");
     await page.getByLabel("Quantité").nth(1).fill("5");
     await page
-      .getByLabel(/^Prix d'achat \(XOF\)$/)
+      .getByLabel(/^Prix d'achat \(FCFA\)$/)
       .nth(1)
       .fill("100");
 

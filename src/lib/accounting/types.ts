@@ -35,6 +35,19 @@ export function expenseCategoryLabel(key: string): string {
   return EXPENSE_CATEGORIES.find((c) => c.key === key)?.label ?? key;
 }
 
+/**
+ * Libellé lisible d'une devise, pour les libellés de formulaire.
+ *
+ * Le franc CFA s'affiche « FCFA » comme dans le reste de l'application
+ * (`formatMoney`), et non « XOF » : le vendeur ne connaît pas le code ISO.
+ */
+export function currencyLabel(currency: string): string {
+  const upper = currency.toUpperCase();
+  if (upper === "XOF" || upper === "XAF") return "FCFA";
+  if (upper === "GNF") return "GNF";
+  return upper;
+}
+
 /** Statuts d'un bon de commande / facture fournisseur. */
 export const PURCHASE_STATUSES = [
   { key: "received", label: "Reçu" },
