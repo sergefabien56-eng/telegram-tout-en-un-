@@ -164,6 +164,7 @@ Il contrôle, en Chromium réel :
 | En-têtes | `X-Frame-Options` absent, CSP `frame-ancestors` présente **sur la page et sur l'API** |
 | Page publique | les 8 modules sont des **liens** (plus des blocs inertes) et mènent à une page qui répond |
 | Parcours authentifié | les 8 modules sont dans la barre latérale, un module se **déplie au clic**, la rubrique atteinte affiche son contenu |
+| Page Paramètres | la page s'ouvre, ses 5 sections sont présentes, le nom affiché est modifiable |
 | Ancres et notifications | `#indicateurs` présent, la cloche s'ouvre et mène à `/notifications` |
 | CSP appliquée | une origine **autorisée** peut encadrer l'app ; une origine **non autorisée** est refusée par le navigateur |
 
@@ -198,7 +199,7 @@ npm run captures:production   # → captures/prod-*.png
 | Commit précédent en ligne | `618bb34588b3aff8d32cbac9f8dd5debed81ac12` |
 | Chaîne de publication | push `main` → CI (`lint`, `typecheck`, `unit`, `build`, `e2e-smoke`) verte → workflow « Déploiement Render » → build Render |
 | Commit vérifié en ligne | `/api/health` → `a7cf209d0a202288be52a00eb6f87e4deda63f77` ✅ |
-| Validation de production | `scripts/smoke-production.mjs` → **21 succès / 0 échec** |
+| Validation de production | `scripts/smoke-production.mjs` → **24 succès / 0 échec** |
 | Captures | `captures/prod-*.png` (6 captures de la production publiée) |
 
 **Limites du plan Free** : l'instance se met en veille après ~15 min d'inactivité (premier accès

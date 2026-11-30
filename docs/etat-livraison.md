@@ -1050,7 +1050,7 @@ La refonte de navigation et les correctifs d'interactivité sont **en ligne**.
 ## Validation des parcours sur la production
 
 `scripts/smoke-production.mjs` rejoue les parcours dans un Chromium réel, **sur la production** :
-**21 succès / 0 échec**.
+**24 succès / 0 échec** (21 avant la rubrique Paramètres, 3 de plus depuis).
 
 | Parcours | Résultat |
 |---|---|
@@ -1059,6 +1059,7 @@ La refonte de navigation et les correctifs d'interactivité sont **en ligne**.
 | Page publique | les 8 modules sont des **liens** et mènent à une page qui répond (8/8 en 200) |
 | Parcours authentifié | les 8 modules sont dans la barre latérale ; « Ventes & commandes » se déplie au clic (`aria-expanded` `false` → `true`) ; `/commandes` s'affiche avec « Toutes les commandes » |
 | Ancres et notifications | `#indicateurs` présent ; la cloche s'ouvre et mène à `/notifications` |
+| Page Paramètres | la page s'ouvre, ses 5 sections sont présentes, le nom affiché est modifiable |
 | CSP **appliquée** | une origine autorisée encadre l'application ; une origine non autorisée est refusée par le navigateur (`violates the Content Security Policy directive: frame-ancestors`) |
 
 ## Preuve visuelle
@@ -1130,6 +1131,9 @@ Les deux actions sensibles sont journalisées : `account.profile_updated` et
 | Contrôle | Résultat |
 |---|---|
 | `e2e/parametres.spec.ts` | **4 réussis / 0 échec** |
+| `src/lib/__tests__/account.integration.test.ts` | **3 réussis / 0 échec** |
+| Playwright — suite complète | **122 réussis / 0 échec** |
+| Vitest — suite complète | **461 réussis / 7 ignorés** |
 | `e2e/navigation-modules.spec.ts` (modifié) | **8 réussis / 0 échec** |
 | `src/lib/__tests__/navigation.test.ts` (modifié) | **13 réussis / 0 échec** |
 
@@ -1141,3 +1145,13 @@ n'est plus dans la liste des vues « à venir », et `/parametres` doit maintena
 `captures/nav-parametres-*.png` — page entière, profil, sessions, et la rubrique dans la
 barre latérale (un vrai lien, plus « à venir »). Régénérables par
 `npm run captures:parametres`.
+
+## Publication
+
+| Élément | Valeur |
+|---|---|
+| Commit | `ea6a4f6093170af815e5aaca0bae3844f835ef3c` (`ea6a4f6`) |
+| Chaîne | push `main` → CI verte (`46359659299`) → workflow « Déploiement Render » (`46359858932`) → build |
+| Commit vérifié en ligne | `/api/health` → `ea6a4f6093170af815e5aaca0bae3844f835ef3c` ✅ |
+| Validation de production | `scripts/smoke-production.mjs` → **24 succès / 0 échec** |
+| Capture de la production | `captures/prod-7-parametres.png` (hors dépôt : données métier réelles) |

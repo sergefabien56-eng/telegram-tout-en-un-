@@ -93,5 +93,11 @@ await page.waitForTimeout(900);
 await page.screenshot({ path: `${OUT}/prod-6-notifications.png` });
 console.log("📸 prod-6-notifications");
 
+/** 7. La page Paramètres : le profil et les sessions ouvertes. */
+await page.goto(`${BASE}/parametres`, { waitUntil: "domcontentloaded" });
+await stabiliser();
+await page.screenshot({ path: `${OUT}/prod-7-parametres.png`, fullPage: true });
+console.log("📸 prod-7-parametres");
+
 await browser.close();
 console.log(`\n✅ Captures de production enregistrées dans ${OUT}/`);

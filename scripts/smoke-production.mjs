@@ -215,6 +215,25 @@ try {
   const ancre = await page.locator("#indicateurs").count();
   record("Ancre #indicateurs présente sur le tableau de bord", ancre > 0, ancre ? "" : "introuvable");
 
+  // --- La rubrique Paramètres ---
+  await page.goto(`${BASE}/parametres`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  const titreParametres = await page.getByRole("heading", { name: "Paramètres", level: 1 }).count();
+  record("La page Paramètres s'ouvre", titreParametres > 0, "");
+  const sectionsParametres = [];
+  for (const section of ["Profil", "Apparence", "Notifications", "Sécurité", "Sessions actives"]) {
+    sectionsParametres.push(
+      (await page.getByRole("heading", { name: section, exact: true }).count()) > 0,
+    );
+  }
+  record(
+    "Les cinq sections des paramètres sont présentes",
+    sectionsParametres.every(Boolean),
+    `${sectionsParametres.filter(Boolean).length}/5`,
+  );
+  const champNom = await page.locator("#account-full-name").count();
+  record("Le nom affiché est modifiable", champNom > 0, "");
+
   // --- Notifications : la cloche ouvre le panneau, qui renvoie à la page ---
   await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded", timeout: 60_000 });
   await page.waitForTimeout(1200);
