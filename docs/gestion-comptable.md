@@ -1,7 +1,7 @@
 # Gestion comptable — TOUT EN UN BUSINESS MANAGER
 
 - **Version** : 1.0
-- **Date** : 22/11/2026
+- **Date** : 30/11/2026
 - **Statut** : livré (migration `0021_accounting`)
 - **Module** : Finances & comptabilité → rubrique **Gestion comptable**
 

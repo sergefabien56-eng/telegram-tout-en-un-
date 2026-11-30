@@ -1155,3 +1155,73 @@ barre latérale (un vrai lien, plus « à venir »). Régénérables par
 | Commit vérifié en ligne | `/api/health` → `ea6a4f6093170af815e5aaca0bae3844f835ef3c` ✅ |
 | Validation de production | `scripts/smoke-production.mjs` → **24 succès / 0 échec** |
 | Capture de la production | `captures/prod-7-parametres.png` (hors dépôt : données métier réelles) |
+
+---
+
+# Correctif — « Base inaccessible : column "status" does not exist » (Suivi & sécurité → Système)
+
+## Symptôme
+
+La page `/sante` (Suivi & sécurité → **Système**) affichait le bandeau
+« Base inaccessible : column "status" does not exist ». La page répondait
+**HTTP 200** : aucun test de statut HTTP ne pouvait la voir.
+
+## Cause exacte
+
+La page lisait la colonne `shops.status` en **SQL brut** :
+
+```sql
+select name, status, last_sync_at as "lastSyncAt", last_sync_status as "lastSyncStatus"
+from shops order by created_at desc limit 5
+```
+
+Or la migration `drizzle/0012_drop_shop_status.sql` (commit `9c0d726`,
+25/11/2026) avait **supprimé** cette colonne : le statut posé au
+rattachement ne prouvait rien, il était une source de vérité concurrente et
+trompeuse. L'état de connexion était désormais **calculé** partout ailleurs
+(`src/lib/connection-state.ts`), mais la page Santé n'avait pas été mise à
+jour.
+
+Le SQL brut n'étant **pas vérifié par le compilateur**, la suppression de la
+colonne n'a rien cassé au build ni en CI : l'erreur n'a pu apparaître qu'en
+production, sur la seule requête qui lisait encore `status`.
+
+Vérification sur la base réelle : `information_schema.columns` ne contient
+plus `shops.status` (22 colonnes restantes).
+
+## Correctif
+
+| Élément | Avant | Après |
+|---|---|---|
+| Lecture des tables | SQL brut (`shops`, `audit_logs`) | **schéma Drizzle** (`src/lib/health.ts`) |
+| État d'une boutique | colonne `shops.status` (supprimée) | état **calculé** (`connectionStates`) |
+| Périmètre des listes | toutes les boutiques de la base | **boutiques accessibles** à l'utilisateur |
+| Contrôle d'accès | aucun | `admin:read`, comme `/admin` et `/admin/diagnostics` |
+| Erreur de base | exception qui cassait la page | **bandeau affiché**, page rendue |
+
+Le SQL brut ne subsiste que sur les **catalogues PostgreSQL**
+(`information_schema`, `pg_stat_user_tables`), qui n'appartiennent pas au
+schéma de l'application et ne peuvent donc pas dériver.
+
+## Non-régression
+
+| Test | Nature | Ce qu'il empêche |
+|---|---|---|
+| `src/lib/__tests__/sql-derivation.test.ts` | **statique, tourne en CI** | tout SQL brut visant une table de l'application : une colonne supprimée doit casser le **build**, pas la production |
+| `src/lib/__tests__/health.integration.test.ts` | base réelle | une requête qui lit une colonne absente du schéma réel |
+| `e2e/sante.spec.ts` | navigateur | l'affichage d'un bandeau « Base inaccessible » (le **contenu**, pas le code HTTP) |
+| `scripts/smoke-production.mjs` | production | la même vérification **en production**, là où le défaut avait passé |
+
+Preuve que le garde-fou mord : restauré sur l'ancien code, le test
+`sql-derivation` échoue en nommant précisément
+`src/app/(app)/sante/page.tsx` → SQL brut sur `shops` et `audit_logs`.
+
+## Tests
+
+| Contrôle | Résultat |
+|---|---|
+| `src/lib/__tests__/sql-derivation.test.ts` | **2 réussis / 0 échec** |
+| `src/lib/__tests__/health.integration.test.ts` | **4 réussis / 0 échec** |
+| `e2e/sante.spec.ts` | **2 réussis / 0 échec** |
+| `e2e/navigation-modules.spec.ts` | **8 réussis / 0 échec** |
+| Vitest — suite complète | **512 réussis / 7 ignorés** |

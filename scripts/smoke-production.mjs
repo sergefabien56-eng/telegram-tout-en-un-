@@ -255,6 +255,24 @@ try {
     record(`La page ${titre} s'ouvre`, present > 0, "");
   }
 
+  // --- L'écran Santé : la base doit être réellement accessible ---
+  // Régression : la page lisait `shops.status`, colonne supprimée par la
+  // migration 0012. L'erreur s'affichait **sans erreur HTTP** : seul un
+  // contrôle du contenu de la page pouvait la voir.
+  await page.goto(`${BASE}/sante`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  const texteSante = await page.locator("body").innerText().catch(() => "");
+  record(
+    "La page Santé ne signale aucune base injoignable",
+    !/Base inaccessible/i.test(texteSante),
+    /Base inaccessible[^\n]*/i.exec(texteSante)?.[0] ?? "base accessible",
+  );
+  record(
+    "La page Santé affiche l'état réel de la base",
+    /Base de données/.test(texteSante) && /Connectée/.test(texteSante),
+    "",
+  );
+
   // --- Notifications : la cloche ouvre le panneau, qui renvoie à la page ---
   await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded", timeout: 60_000 });
   await page.waitForTimeout(1200);

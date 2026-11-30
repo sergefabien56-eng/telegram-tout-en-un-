@@ -1,59 +1,13 @@
-import { getDb } from "@/db";
 import { JumiaConnection } from "@/components/jumia-connection";
+import { hasAdminAccess } from "@/lib/admin";
+import { healthSnapshot } from "@/lib/health";
 import { listUserNotifications } from "@/lib/notifications";
 import { listUserShops } from "@/lib/shops";
 import { getSessionUser } from "@/lib/session";
-import { sql } from "drizzle-orm";
 import { AlertTriangle, CheckCircle2, Database, Download } from "lucide-react";
 import { redirect } from "next/navigation";
 
-type CountRow = { name: string; n: number };
-type AuditRow = { action: string; result: string; createdAt: string; entityType: string };
-type SyncRow = {
-  name: string;
-  status: string;
-  lastSyncAt: string | null;
-  lastSyncStatus: string | null;
-};
-
-async function collect(userId: string) {
-  const db = getDb();
-
-  const tables = (await db.execute(
-    sql`select count(*)::int as n from information_schema.tables
-         where table_schema = 'public' and table_type = 'BASE TABLE'`,
-  )) as unknown as { rows: { n: number }[] };
-
-  const counts = (await db.execute(
-    sql`select relname as name, n_live_tup as n
-         from pg_stat_user_tables
-         where schemaname = 'public'
-         order by n_live_tup desc, relname
-         limit 8`,
-  )) as unknown as { rows: CountRow[] };
-
-  const audits = (await db.execute(
-    sql`select action, result, created_at as "createdAt", entity_type as "entityType"
-         from audit_logs order by created_at desc limit 5`,
-  )) as unknown as { rows: AuditRow[] };
-
-  const syncs = (await db.execute(
-    sql`select name, status, last_sync_at as "lastSyncAt", last_sync_status as "lastSyncStatus"
-         from shops order by created_at desc limit 5`,
-  )) as unknown as { rows: SyncRow[] };
-
-  const shops = await listUserShops(userId);
-  const notifications = await listUserNotifications(userId, 5);
-
-  return {
-    tableCount: tables.rows[0]?.n ?? 0,
-    counts: counts.rows,
-    audits: audits.rows,
-    syncs: syncs.rows,
-    shops,
-    notifications,
-  };
-}
+export const dynamic = "force-dynamic";
 
 function Card({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
@@ -69,15 +23,38 @@ export default async function SantePage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
 
-  let data: Awaited<ReturnType<typeof collect>> | null = null;
+  // La collecte ne doit pas masquer une panne : une erreur est affichée,
+  // jamais avalée ni remplacée par des données simulées. Tout ce qui touche
+  // la base est donc dans le même bloc : une base injoignable doit produire
+  // le bandeau d'erreur, pas une exception qui casse la page.
+  let snapshot: Awaited<ReturnType<typeof healthSnapshot>> | null = null;
+  let shops: Awaited<ReturnType<typeof listUserShops>> = [];
+  let notifications: Awaited<ReturnType<typeof listUserNotifications>> = [];
+  let admin = false;
   let error: string | null = null;
   try {
-    data = await collect(user.id);
+    admin = await hasAdminAccess(user.id);
+    shops = await listUserShops(user.id);
+    notifications = await listUserNotifications(user.id, 5);
+    snapshot = await healthSnapshot(shops.map((shop) => shop.id));
   } catch (cause) {
     error = cause instanceof Error ? cause.message : "Erreur inconnue";
   }
 
-  const isOwner = data?.shops.some((shop) => shop.role === "owner") ?? false;
+  // Cette vue porte l'administration du système : elle n'est pas ouverte à
+  // un simple membre d'une boutique.
+  if (!error && !admin) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-2xl font-semibold text-night">Santé</h1>
+        <p className="text-sm text-muted">
+          Seuls les propriétaires et gestionnaires disposent de cette vue.
+        </p>
+      </div>
+    );
+  }
+
+  const isOwner = shops.some((shop) => shop.role === "owner");
 
   return (
     <div className="space-y-6">
@@ -93,16 +70,16 @@ export default async function SantePage() {
           <AlertTriangle className="h-4 w-4" aria-hidden="true" />
           Base inaccessible : {error}
         </p>
-      ) : data ? (
+      ) : snapshot ? (
         <>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Card label="Base de données" value="Connectée" hint={`${data.tableCount} tables`} />
-            <Card label="Boutiques" value={String(data.shops.length)} hint="Comptes réels" />
             <Card
-              label="Notifications"
-              value={String(data.notifications.length)}
-              hint="Dernières 5"
+              label="Base de données"
+              value="Connectée"
+              hint={`${snapshot.tableCount} tables`}
             />
+            <Card label="Boutiques" value={String(shops.length)} hint="Comptes réels" />
+            <Card label="Notifications" value={String(notifications.length)} hint="Dernières 5" />
           </div>
 
           {isOwner ? (
@@ -136,11 +113,11 @@ export default async function SantePage() {
               <Database className="h-4 w-4" aria-hidden="true" />
               Volumétrie (estimée)
             </h2>
-            {data.counts.length === 0 ? (
+            {snapshot.counts.length === 0 ? (
               <p className="mt-3 text-sm text-muted">Aucune table.</p>
             ) : (
               <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-                {data.counts.map((row) => (
+                {snapshot.counts.map((row) => (
                   <li
                     key={row.name}
                     className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm"
@@ -151,6 +128,10 @@ export default async function SantePage() {
                 ))}
               </ul>
             )}
+            <p className="mt-3 text-xs text-muted">
+              Les compteurs viennent des statistiques PostgreSQL : ce sont des estimations, pas des
+              décompts exacts.
+            </p>
           </section>
 
           <section className="card p-5">
@@ -158,30 +139,30 @@ export default async function SantePage() {
               <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
               Dernières synchronisations
             </h2>
-            {data.syncs.length === 0 ? (
+            {snapshot.shops.length === 0 ? (
               <p className="mt-3 text-sm text-muted">Aucune boutique enregistrée.</p>
             ) : (
               <ul className="mt-4 space-y-2">
-                {data.syncs.map((row) => (
+                {snapshot.shops.map((shop) => (
                   <li
-                    key={row.name}
+                    key={shop.id}
                     className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm"
                   >
-                    <span className="text-night">{row.name}</span>
+                    <span className="text-night">{shop.name}</span>
                     <span className="text-xs text-muted">
-                      {row.lastSyncAt
-                        ? `Dernière sync : ${new Date(row.lastSyncAt).toLocaleString("fr-FR")}`
+                      {shop.lastSyncAt
+                        ? `Dernière sync : ${new Date(shop.lastSyncAt).toLocaleString("fr-FR")}`
                         : "Jamais synchronisée"}
                       {" · "}
-                      {row.status}
+                      {shop.connection?.label ?? "État inconnu"}
                     </span>
                   </li>
                 ))}
               </ul>
             )}
             <p className="mt-3 text-xs text-muted">
-              La synchronisation Jumia est prévue en Phase 2 — tant qu&apos;elle n&apos;est pas
-              branchée, « jamais synchronisée » est la vérité, pas un bug.
+              L&apos;état n&apos;est pas stocké : il est recalculé à chaque affichage à partir des
+              faits (rattachement, compte vendeur, données reçues, dernière synchronisation).
             </p>
           </section>
 
@@ -189,11 +170,11 @@ export default async function SantePage() {
             <h2 className="text-sm font-semibold text-night">
               Journal d&apos;audit (5 dernières actions)
             </h2>
-            {data.audits.length === 0 ? (
+            {snapshot.audits.length === 0 ? (
               <p className="mt-3 text-sm text-muted">Aucune action enregistrée.</p>
             ) : (
               <ul className="mt-4 space-y-2">
-                {data.audits.map((row, index) => (
+                {snapshot.audits.map((row, index) => (
                   <li
                     key={`${row.action}-${index}`}
                     className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm"
