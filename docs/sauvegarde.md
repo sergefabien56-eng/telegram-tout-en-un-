@@ -171,11 +171,21 @@ Un exemplaire est déposé dans le Drive connecté à ce compte, pour survivre
 
 | Date             | Fichier                             | Taille    | SHA-256                                                            |
 | ---------------- | ----------------------------------- | --------- | ------------------------------------------------------------------ |
+| 2026-11-30 05:37 | `backup-2026-11-30-05-37-17.sql.gz` | 2 200 741 o | `11103e32c8d88ed74b500d0bf508929573f3ca1ab218fb8dfbda8d637a3fccc3` |
 | 2026-11-25 09:29 | `backup-2026-11-25-09-29-52.sql.gz` | 228 226 o | `3ac8ec84cd584d7ab0e9efb0da3dfc1455bb205e477b990edba17098d7c5d9eb` |
 | 2026-11-24 07:56 | `backup-2026-11-24-07-56-51.sql.gz` | 11 122 o  | `ff4e48fc8426fc4a3f28936faf6835d981903c1984be36a253263cb240bca02b` |
 
 Lien (exemplaire courant) :
-<https://drive.google.com/file/d/1ryuJsua7HBtXYh4PiYXQvOwmzT3rAOEo/view>
+<https://drive.google.com/file/d/1sBUAPpeo_6P8GTHrIaHECW6GoN7XkLr-/view>
+
+L'exemplaire du **30/11/2026 à 05:37** a été produit **après** la livraison de
+la rubrique **Paramètres** (commit `ea6a4f6`) et de la validation de production
+(commit `ad05d20`) : 29 tables, dont 54 294 catégories de catalogue, 342 lignes
+de commande, 17 905 entrées d'audit et 78 sessions. Contrôle d'intégrité après
+dépôt : MD5 côté Drive `f14403f971492d119286ae1a0c2b35be`, identique au MD5 du
+fichier local — la copie n'a pas été tronquée. Les quatre dumps antérieurs ont
+été mis à la corbeille (récupérables) ; seul l'exemplaire courant reste en
+racine du Drive.
 
 L'exemplaire du **25/11/2026 à 09:29** a été produit **après** la migration
 `0015` (index de déduplication par destinataire + canal des notifications) et
