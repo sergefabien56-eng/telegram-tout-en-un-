@@ -1290,7 +1290,7 @@ La migration `drizzle/0022_audit_shop_rattachement.sql` rattache l'historique
 
 | Mesure                             | Valeur                  |
 | ---------------------------------- | ----------------------- |
-| entrées rattachées                 | **2 824**               |
+| entrées rattachées                 | **2 832**               |
 | clé étrangère violée après reprise | **0**                   |
 | idempotence                        | le rejeu ne change rien |
 
@@ -1329,7 +1329,7 @@ l'historique. Elle a été livrée dans `drizzle/` — le dossier appliqué
 **automatiquement à chaque démarrage** du serveur — et a donc été exécutée
 en production sans validation préalable.
 
-Conséquence mesurée : **2 822 lignes** historiques ont été rattachées.
+Conséquence mesurée : **2 832 lignes** historiques ont été rattachées.
 Aucune ligne supprimée, aucune valeur modifiée, 0 violation de clé
 étrangère.
 
@@ -1367,30 +1367,37 @@ test, avec sa raison — déjà appliquée, la révoquer ne serait qu'un leurre.
 Critère exact et reproductible :
 
 ```sql
--- Instant d'application de la migration
+-- InstANT DE GÉNÉRATION du fichier (et non d'application : Drizzle
+-- enregistre `journalEntry.when`, pas l'heure d'exécution)
 SELECT to_timestamp(1796082408431 / 1000.0);  -- 2026-11-30T23:46:48.431Z
+-- InstANT D'APPLICATION, déduit des données : la dernière ligne rattachée
+-- précède la première non rattachée
+--   dernière rattachée :  2026-11-30T23:54:51.744Z
+--   première non rattachée : 2026-11-30T23:56:51.126Z
 
 -- Lignes modifiées par 0022 :.shop_id renseigné ET créées avant cet instant
 SELECT count(*) FROM audit_logs
-WHERE shop_id IS NOT NULL AND created_at < '2026-11-30T23:46:48.431Z';
--- 2 822
+WHERE shop_id IS NOT NULL
+  AND created_at < '2026-11-30 23:54:51.744+00';
+-- 2 832
 
 -- Décomposition
---   règle 1 (entity_type='shop', entity_id = shops.id) : 2 817
+--   règle 1 (entity_type='shop', entity_id = shops.id) : 2 827
+--   règle 2 (new_value->>'shopId' = shops.id)         :     5
 --   règle 2 (new_value->>'shopId' = shops.id)         :     5
 ```
 
 Le critère est **exact**, et non approché : les règles de la migration sont
 des fonctions déterministes du contenu de la ligne, et la re-derivation
-reproduit le **même** `shop_id` pour les 2 822 lignes (2 822 / 2 822).
+reproduit le **même** `shop_id` pour les 2 832 lignes (2 832 / 2 832).
 
 Les écritures postérieures au correctif ne sont pas concernées : elles
-sont identifiables par `created_at >= '2026-11-30T23:46:48.431Z'` (471 lignes
-au moment du contrôle).
+sont identifiables par `created_at >= '2026-12-01 00:05:30+00'` (le déploiement
+du code corrigé).
 
 ## Effet d'un retour arrière
 
-`UPDATE audit_logs SET shop_id = NULL` sur ces 2 822 lignes serait
+`UPDATE audit_logs SET shop_id = NULL` sur ces 2 832 lignes serait
 réversible (colonne nullable, aucun déclencheur, aucune politique RLS) et
 n'effacerait rien d'autre. Effets attendus :
 
@@ -1398,19 +1405,128 @@ n'effacerait rien d'autre. Effets attendus :
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | 2 774 lignes resteraient visibles via leur auteur                          | le filtre `or(shopId, userId)` de la page Activités les retrouve                                          |
 | **48 lignes deviendraient invisibles**                                     | `user_id IS NULL` : ni auteur, ni boutique — le défaut corrigé réapparaît pour elles                      |
-| les décomptes par boutique de `/sante` et `/admin` perdraient 2 822 lignes | le rattachement historique disparaît                                                                      |
+| les décomptes par boutique de `/sante` et `/admin` perdraient 2 832 lignes | le rattachement historique disparaît                                                                      |
 | la reprise resterait **rejouable**                                         | les règles étant déterministes, un nouveau passage rattacherait les lignes dont la boutique existe encore |
 
 Le retour arrière n'est **pas** parfaitement réversible : une boutique
 supprimée entre le retour arrière et une nouvelle reprise ne pourrait plus
-être rattachée (la règle exige que la boutique existe). Les 2 822 lignes
+être rattachée (la règle exige que la boutique existe). Les 2 832 lignes
 actuelles pointent vers des boutiques vivantes ; 0 boutique parmi elles ne
 risque de disparaître d'ici là.
 
 ## Trou connu
 
 10 lignes sont écrites par l'ancien code entre l'application de la
-migration (23:46:48) et le déploiement du correctif (00:04:29) : elles
+migration (23:55:20) et le déploiement du correctif (00:05) : elles
 n'ont jamais reçu de `shop_id` et la migration, déjà passée, ne les a pas
 prises. Elles portent toutes un auteur, donc restent visibles. Le rattrapage
 se ferait par le script manuel, après validation.
+
+---
+
+# Rectificatif : ce que la migration a réellement touché (2026-11-30)
+
+## Deux erreurs de mesure, corrigées
+
+**1. `__drizzle_migrations.created_at` n'est pas l'instant d'application.**
+
+Drizzle insère `journalEntry.when` dans la table des migrations — c'est
+l'instant où le **fichier a été généré**, pas celui où il a été exécuté.
+Vérifié dans `node_modules/drizzle-orm/pg-core/dialect.cjs` :
+
+```sql
+insert into drizzle.__drizzle_migrations ("hash", "created_at")
+values (hash, migration.folderMillis)   -- = journalEntry.when
+```
+
+`T_gen` = 2026-11-30T23:46:48.431Z (génération). L'application réelle a eu
+lieu vers **23:55:20Z**, lors du démarrage du serveur Playwright local
+(l'instrumentation Next.js applique les migrations en attente — sur la même
+base Neon que la production).
+
+**2. Le chiffre 2 822 était faux.** La borne `created_at < T_gen` excluait
+10 lignes legitimate : les ticks du cron écrits entre 23:46:51 et 23:54:51,
+que la migration avait bien rattachés.
+
+| Mesure                                  | Valeur            |
+| --------------------------------------- | ----------------- |
+| Lignes réellement rattachées par `0022` | **2 832**         |
+| dont règle 1 (`entity_type='shop'`)     | 2 827             |
+| dont règle 2 (`new_value->>'shopId'`)   | 5                 |
+| Vérification par re-derivation          | **2 832 / 2 832** |
+
+## Pourquoi 2 824 (simulation) et 2 832 (réel)
+
+La simulation transactionnelle a été exécutée **avant** l'application, sur
+un état de base antérieur. Entre les deux, la base a changé :
+
+| Écart    | Cause                                                                                                                                                                    | Volume                |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| **+10**  | ticks du cron écrits entre la simulation et l'application (23:46:51 → 23:54:51)                                                                                          | 5 ticks × 2 boutiques |
+| **−2**   | lignes dont la boutique a été purgée dans l'intervalle : elles correspondaient à la règle au moment de la simulation, plus après (la règle exige que la boutique existe) | 2                     |
+| **= +8** | 2 824 + 8                                                                                                                                                                | **2 832**             |
+
+Les 2 lignes en cause appartiennent aux 18 fixtures de test purgées dans la
+fenêtre (créées entre 23:01 et 23:53, boutiques supprimées ensuite) : leur
+identité exacte n'est plus reconstituable, la sonde ayant été supprimée avec
+`scripts/tmp/`.
+
+**Le chiffre fiable est le 2 832**, vérifiable aujourd'hui par re-derivation.
+
+## Identification exacte des lignes de la migration
+
+La borne à utiliser est l'instant d'**application**, encadré par les données :
+
+```sql
+-- dernière ligne rattachée par la migration
+--   2026-11-30T23:54:51.744Z
+-- première ligne non rattachée (écrite après l'application)
+--   2026-11-30T23:56:51.126Z
+
+SELECT count(*) FROM audit_logs
+WHERE shop_id IS NOT NULL
+  AND created_at < '2026-11-30 23:54:51.744+00';
+-- 2 832
+```
+
+Le contrôle de re-derivation (les règles reproduisent le **même** `shop_id`)
+donne 2 832 / 2 832 : le critère est exact.
+
+## Rattrapage des 10 lignes — préparé, non exécuté
+
+Fichier : `drizzle/data/001_rattrapage_cron_10_lignes.sql`
+(hors journal → **jamais** appliqué automatiquement).
+
+|                |                                                                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Lignes visées  | **10** (`shop.orders_synced`, 5 ticks × 2 boutiques)                                                                              |
+| Identification | `entity_type='shop'` et `entity_id` = clé primaire de `shops` → **une seule** boutique possible par ligne (0 association ambiguë) |
+| Fenêtre        | `2026-11-30 23:55:00Z` → `2026-12-01 00:05:30Z`                                                                                   |
+| Idempotence    | oui (`shop_id IS NULL`)                                                                                                           |
+| Statut         | **préparé, non exécuté**                                                                                                          |
+
+Aperçu obtenu par `scripts/apply-data-migration.mjs … --dry-run`, qui exécute
+la reprise dans une transaction **annulée** et liste les lignes concernées.
+
+### Ce qui se passe dans les autres cas
+
+| Cas                                        | Traitement                                                                                                                                                                                        |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| La boutique n'existe plus                  | la jointure `FROM shops` est une jointure interne : la ligne **n'est pas rattachée**, sans erreur et sans perte. La trace reste, sans boutique — comportement voulu (`ON DELETE SET NULL`)        |
+| Association incertaine                     | impossible ici : `shops.id` est une clé primaire, la jointure trouve **au plus une** boutique par ligne (contrôlé : 0 ambiguïté). Une ligne ne peut pas être rattachée à la « mauvaise » boutique |
+| Métadonnées sans boutique                  | 41 lignes de la fenêtre (authentification, compte, thème) : aucune boutique ne s'y applique, elles restent sans rattachement                                                                      |
+| Métadonnées pointant une boutique disparue | 2 lignes : non rattachables, conservées                                                                                                                                                           |
+
+Bilan de la fenêtre (70 lignes sans boutique) : **10** rattachables,
+**19** non rattachables (boutique purgée), **41** sans boutique applicable.
+
+### Exécution
+
+```bash
+node scripts/apply-data-migration.mjs \
+  drizzle/data/001_rattrapage_cron_10_lignes.sql --confirm
+```
+
+Le drapeau `--confirm` est obligatoire : sans lui, le script refuse (code 3).
+**Cette commande n'a pas été exécutée** — elle attend la validation du
+propriétaire.

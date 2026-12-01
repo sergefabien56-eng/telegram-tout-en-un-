@@ -116,8 +116,55 @@ try {
   console.log(`  empreinte : ${empreinte.slice(0, 12)}`);
 
   if (dryRun) {
-    console.log("  --dry-run : aucune écriture effectuée.");
-    console.log(sql);
+    // Aperçu réel : la reprise est exécutée dans une transaction, les
+    // lignes modifiées sont listées, puis la transaction est ANNULÉE.
+    // Rien n'est écrit — l'aperçu montre ce qui se passerait.
+    console.log("  --dry-run : exécution dans une transaction annulée.");
+    await pool.query("begin");
+    try {
+      await pool.query(
+        `create temp table _avant as
+           select id, shop_id from audit_logs where shop_id is null`,
+      );
+      const applique = await pool.query(sql);
+      const modifiees = await pool.query(
+        `select a.id, a.action, a.entity_type, a.entity_id,
+                a.shop_id::text as shop_id, a.created_at, s.name as boutique
+           from audit_logs a
+           join _avant av on av.id = a.id
+           left join shops s on s.id = a.shop_id
+          where av.shop_id is null and a.shop_id is not null
+          order by a.created_at`,
+      );
+      const restants = await pool.query(
+        `select count(*)::int as n
+           from audit_logs a
+           join _avant av on av.id = a.id
+          where av.shop_id is null and a.shop_id is null
+            and a.created_at >= '2026-11-30 23:55:00+00'
+            and a.created_at <  '2026-12-01 00:05:30+00'
+            and a.entity_type = 'shop'`,
+      );
+      console.log(`  lignes modifiées : ${modifiees.rows.length}`);
+      for (const ligne of modifiees.rows) {
+        console.log(
+          `    ${ligne.created_at.toISOString()} | ${ligne.action.padEnd(24)} | ` +
+            `boutique=${String(ligne.boutique ?? "(boutique absente)").padEnd(14)} | ` +
+            `shop_id=${ligne.shop_id}`,
+        );
+      }
+      if (restants.rows[0].n > 0) {
+        console.log(
+          `  lignes candidates restées sans boutique (boutique inexistante) : ${restants.rows[0].n}`,
+        );
+      }
+      const resultats = Array.isArray(applique) ? applique : [applique];
+      const touchees = resultats.reduce((s, r) => s + (r?.rowCount ?? 0), 0);
+      console.log(`  instruction touchée : ${touchees} ligne(s)`);
+    } finally {
+      await pool.query("rollback");
+      console.log("  transaction annulée : rien n'a été écrit.");
+    }
     process.exit(0);
   }
 
