@@ -50,4 +50,5 @@ auditable.
 
 | Fichier | Statut | Lignes touchées |
 |---|---|---|
-| *(hors de ce dossier)* `drizzle/0022_audit_shop_rattachement.sql` | appliquée **automatiquement** avant l'existence de la règle — voir `docs/etat-livraison.md` | 2 822 |
+| `001_rattrapage_cron_10_lignes.sql` | **appliquée** le 2026-12-01, après validation du propriétaire | 10 |
+| *(hors de ce dossier)* `drizzle/0022_audit_shop_rattachement.sql` | appliquée **automatiquement** avant l'existence de la règle — voir `docs/etat-livraison.md` | 2 832 |

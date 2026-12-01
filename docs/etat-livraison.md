@@ -1492,7 +1492,7 @@ WHERE shop_id IS NOT NULL
 Le contrôle de re-derivation (les règles reproduisent le **même** `shop_id`)
 donne 2 832 / 2 832 : le critère est exact.
 
-## Rattrapage des 10 lignes — préparé, non exécuté
+## Rattrapage des 10 lignes — appliqué le 2026-12-01
 
 Fichier : `drizzle/data/001_rattrapage_cron_10_lignes.sql`
 (hors journal → **jamais** appliqué automatiquement).
@@ -1503,7 +1503,7 @@ Fichier : `drizzle/data/001_rattrapage_cron_10_lignes.sql`
 | Identification | `entity_type='shop'` et `entity_id` = clé primaire de `shops` → **une seule** boutique possible par ligne (0 association ambiguë) |
 | Fenêtre        | `2026-11-30 23:55:00Z` → `2026-12-01 00:05:30Z`                                                                                   |
 | Idempotence    | oui (`shop_id IS NULL`)                                                                                                           |
-| Statut         | **préparé, non exécuté**                                                                                                          |
+| Statut         | **appliquée le 2026-12-01**, après validation du propriétaire                                                                     |
 
 Aperçu obtenu par `scripts/apply-data-migration.mjs … --dry-run`, qui exécute
 la reprise dans une transaction **annulée** et liste les lignes concernées.
@@ -1546,8 +1546,17 @@ node scripts/apply-data-migration.mjs \
 ```
 
 Le drapeau `--confirm` est obligatoire : sans lui, le script refuse (code 3).
-**Cette commande n'a pas été exécutée** — elle attend la validation du
-propriétaire.
+
+**Exécution du 2026-12-01, après validation explicite du propriétaire** :
+
+| Contrôle                                   | Résultat                                        |
+| ------------------------------------------ | ----------------------------------------------- |
+| Condition d'exécution (avant écriture)     | 10 lignes attendues, 10 trouvées, état conforme |
+| Contrôle après écriture (avant `COMMIT`)   | 10 lignes modifiées, conforme                   |
+| Lignes rattachées                          | **10** (3 455 → 3 465)                          |
+| Boutique de chaque ligne                   | conforme au manifeste, ligne par ligne          |
+| Lignes encore rattachables dans la fenêtre | **0**                                           |
+| Rejeu                                      | « Déjà appliquée » — sans effet de bord         |
 
 ---
 
