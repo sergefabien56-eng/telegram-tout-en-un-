@@ -62,6 +62,17 @@ export async function audit(params: {
   action: AuditAction;
   result: AuditResult;
   userId?: string | null;
+  /**
+   * Boutique concernée par l'action.
+   *
+   * Renseigner ce champ est ce qui permet de rattacher une trace à une
+   * boutique **indépendamment de son auteur** : une action faite par un
+   * membre qui a quitté la boutique, ou par le système (tâche de fond),
+   * reste consultable dans le journal de la boutique. Sans ce rattachement,
+   * le filtrage par boutique ne peut s'appuyer que sur l'auteur — et les
+   * entrées sans auteur restent invisibles.
+   */
+  shopId?: string | null;
   entityType?: string;
   entityId?: string | null;
   ip?: string | null;
@@ -70,8 +81,9 @@ export async function audit(params: {
 }): Promise<void> {
   try {
     const db = getDb();
-    await db.insert(schema.auditLogs).values({
+    const values = {
       userId: params.userId ?? null,
+      shopId: params.shopId ?? null,
       action: params.action,
       entityType: params.entityType ?? "auth",
       entityId: params.entityId ?? null,
@@ -79,7 +91,15 @@ export async function audit(params: {
       ip: params.ip ?? null,
       userAgent: params.userAgent ?? null,
       newValue: params.metadata ?? null,
-    });
+    };
+    try {
+      await db.insert(schema.auditLogs).values(values);
+    } catch {
+      // La boutique a pu être supprimée entre-temps (ou l'identifiant est
+      // invalide) : la trace est conservée, simplement sans rattachement.
+      // Une entrée de journal ne doit jamais être perdue.
+      await db.insert(schema.auditLogs).values({ ...values, shopId: null });
+    }
   } catch {
     // Ne jamais faire échouer une requête à cause du journal.
   }

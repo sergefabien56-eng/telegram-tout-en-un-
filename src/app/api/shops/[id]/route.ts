@@ -40,6 +40,7 @@ export async function PATCH(request: Request, { params }: Params) {
       action: "shop.updated",
       result: "success",
       userId: user.id,
+      shopId: id,
       entityType: "shop",
       entityId: shop.id,
       ip: requestIp(request),

@@ -62,6 +62,9 @@ export async function GET(request: Request) {
 
   await audit({
     userId: user.id,
+    // Un export peut couvrir plusieurs boutiques : il n'est rattaché à une
+    // boutique que lorsqu'il n'en concerne qu'une seule.
+    shopId: shopIds.length === 1 ? shopIds[0] : null,
     entityType: "shop",
     entityId: shopIds[0],
     action: "shop.data_exported",

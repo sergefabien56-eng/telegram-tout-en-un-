@@ -45,6 +45,7 @@ export async function POST(request: Request) {
       action: "shop.created",
       result: "success",
       userId: user.id,
+      shopId: shop.id,
       entityType: "shop",
       entityId: shop.id,
       ip: requestIp(request),

@@ -46,6 +46,7 @@ export async function POST(request: Request, { params }: Params) {
 
   await audit({
     userId: user.id,
+    shopId: id,
     entityType: "shop",
     entityId: id,
     action: "product.purchase_price_updated",

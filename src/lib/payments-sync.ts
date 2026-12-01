@@ -61,6 +61,7 @@ export async function syncShopPayments(input: {
     if (foreign.length > 0) {
       await audit({
         userId: input.userId,
+        shopId: shop.id,
         entityType: "shop",
         entityId: shop.id,
         action: "shop.payments_synced",
@@ -85,6 +86,7 @@ export async function syncShopPayments(input: {
 
     await audit({
       userId: input.userId,
+      shopId: shop.id,
       entityType: "shop",
       entityId: shop.id,
       action: "shop.payments_synced",

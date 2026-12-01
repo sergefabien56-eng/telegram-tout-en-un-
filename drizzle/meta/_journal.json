@@ -155,6 +155,13 @@
       "when": 1796062222436,
       "tag": "0021_accounting",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796082408431,
+      "tag": "0022_audit_shop_rattachement",
+      "breakpoints": true
     }
   ]
 }

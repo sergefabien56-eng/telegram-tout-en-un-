@@ -30,6 +30,9 @@ export async function GET(request: Request) {
     action: "admin.diagnostic_run",
     result: "success",
     userId: user.id,
+    // Le diagnostic porte sur un ensemble de boutiques : il n'est rattaché à
+    // une boutique que lorsqu'une seule a été analysée.
+    shopId: report.shops.length === 1 ? report.shops[0]?.shopId : null,
     ip: requestIp(request),
     userAgent: requestUserAgent(request),
     metadata: { deep, shopId: shopId ?? null, anomalies: report.summary.anomalies },

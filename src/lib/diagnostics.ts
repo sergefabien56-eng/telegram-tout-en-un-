@@ -302,6 +302,7 @@ export async function repairShop(params: {
     action: "admin.shop_repaired",
     result: result.ok ? "success" : "failure",
     userId: params.userId,
+    shopId: params.shopId,
     entityType: "shop",
     entityId: params.shopId,
     metadata: { backup: backup?.filename ?? null, result },

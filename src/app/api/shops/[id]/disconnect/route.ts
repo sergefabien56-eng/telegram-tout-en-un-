@@ -47,6 +47,7 @@ export async function POST(_request: Request, { params }: Params) {
     action: "shop.disconnected",
     result: "success",
     userId: user.id,
+    shopId: id,
     entityType: "shop",
     entityId: id,
     metadata: { remoteShopId: null, jumiaAccountId: null, dataPreserved: true },

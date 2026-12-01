@@ -1225,3 +1225,93 @@ Preuve que le garde-fou mord : restauré sur l'ancien code, le test
 | `e2e/sante.spec.ts` | **2 réussis / 0 échec** |
 | `e2e/navigation-modules.spec.ts` | **8 réussis / 0 échec** |
 | Vitest — suite complète | **512 réussis / 7 ignorés** |
+
+---
+
+# Journal d'audit — le rattachement à la boutique (2026-11-30)
+
+## Symptôme
+
+L'investigation des entrées d'audit « orphelines » a mis au jour un défaut
+plus général que les douze entrées comptables qui l'avaient déclenché.
+
+`audit_logs` comportait une colonne `shop_id` — indexée
+(`audit_logs_shop_created_idx`), avec clé étrangère vers `shops`, en
+`ON DELETE SET NULL`. Trois écrans filtrent le journal dessus
+(`/sante`, `/administration`, tableau de bord) et la page **Activités** le
+liste. Or la colonne n'était **jamais renseignée** : sur 18 282 entrées,
+**zéro** portait de `shop_id`.
+
+## Cause racine
+
+L'aide `audit()` (`src/lib/audit.ts`) n'acceptait ni n'écrivait `shop_id`.
+Elle ne renseignait que `user_id`. Le filtrage par boutique ne pouvait donc
+s'appuyer que sur **l'auteur** de l'action — ce qui produit deux pertes
+silencieuses :
+
+- une action faite par le système (tâche de fond, cron) n'était rattachée à
+  aucune boutique et n'apparaissait dans aucun journal ;
+- une action faite par un membre **depuis parti** disparaissait du journal
+  de la boutique, son auteur n'étant plus rattaché à elle.
+
+C'est exactement ce qui rendait les douze entrées comptables orphelines :
+elles pointaient vers des entités supprimées, et rien ne permettait de
+retrouver la boutique concernée autrement que par les métadonnées.
+
+## Correctif
+
+| Avant | Après |
+|---|---|
+| `audit()` ignore la boutique | `audit()` accepte `shopId` et l'écrit dans la colonne indexée |
+| 49 actions journalisées sur une boutique, sans rattachement | les **50** passent la boutique en paramètre (`shopId`) |
+| le journal ne pouvait être filtré que par son auteur | il est filtré par **la boutique**, indépendamment de l'auteur |
+| une boutique supprimée faisait perdre la trace | la trace **survit** : la clé étrangère est en `ON DELETE SET NULL` |
+
+Les actions sans boutique — authentification, administration globale,
+compte utilisateur — restent sans rattachement : c'est correct, elles ne
+concernent aucune boutique.
+
+Deux cas restent volontairement non rattachés, parce que les rattacher à une
+seule boutique serait faux :
+
+- l'export de commandes multi-boutiques (`src/app/api/commandes/export/route.ts`) ;
+- le diagnostic d'administration, qui peut couvrir plusieurs boutiques.
+
+Rattachement à une boutique **existante** uniquement : si la boutique a
+disparu entre-temps, la trace est conservée sans rattachement (le helper
+réessaie sans `shop_id` plutôt que de perdre l'entrée).
+
+## Reprise des données existantes
+
+La migration `drizzle/0022_audit_shop_rattachement.sql` rattache l'historique
+à partir d'indices **déjà présents dans la ligne** : l'entité visée
+(`entity_type = 'shop'`), ou les métadonnées (`new_value->>'shopId'`).
+
+| Mesure | Valeur |
+|---|---|
+| entrées rattachées | **2 824** |
+| clé étrangère violée après reprise | **0** |
+| idempotence | le rejeu ne change rien |
+
+Entrées non rattachées et **legitimes** : celles dont la boutique n'existe
+plus (7 entrées `accounting.*` issues de boutiques de test purgées), et
+celles qui ne concernent aucune boutique (authentification, compte).
+
+## Non-régression
+
+| Test | Nature | Ce qu'il empêche |
+|---|---|---|
+| `src/lib/__tests__/audit-shop-binding.test.ts` | **statique, tourne en CI** | une action journalisée sur une boutique sans `shopId` ; le helper qui cesse d'écrire la colonne |
+| `src/lib/__tests__/audit-shop-scope.integration.test.ts` | base réelle | une trace qui disparaît quand son auteur n'est plus membre, ou quand la boutique disparaît |
+
+Preuve que le garde-fou mord : retiré le `shopId` d'un appel
+`audit()`, le test statique échoue en nommant le fichier et l'appel fautifs.
+
+## Tests
+
+| Contrôle | Résultat |
+|---|---|
+| `src/lib/__tests__/audit-shop-binding.test.ts` | **2 réussis / 0 échec** |
+| `src/lib/__tests__/audit-shop-scope.integration.test.ts` | **3 réussis / 0 échec** |
+| Vitest — suite complète | **517 réussis / 7 ignorés** |
+| E2E (comptabilité, navigation, Santé) | **15 réussis / 0 échec** |

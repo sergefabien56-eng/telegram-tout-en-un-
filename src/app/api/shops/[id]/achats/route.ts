@@ -101,6 +101,7 @@ export async function POST(request: Request, { params }: Params) {
 
   await audit({
     userId: access.userId,
+    shopId: id,
     entityType: "purchase",
     entityId: entry.purchase.id,
     action: "accounting.purchase_created",

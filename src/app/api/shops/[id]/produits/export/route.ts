@@ -50,6 +50,7 @@ export async function GET(request: Request, { params }: Params) {
 
   await audit({
     userId: user.id,
+    shopId: id,
     entityType: "shop",
     entityId: id,
     action: "shop.data_exported",

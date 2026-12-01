@@ -28,6 +28,7 @@ export async function POST(request: Request) {
     action: "shop.member_invited",
     result: "success",
     userId: user.id,
+    shopId: result.shopId,
     entityType: "shop",
     entityId: result.shopId,
     metadata: { accepted: true, role: result.role },

@@ -69,6 +69,7 @@ export async function POST(request: Request, { params }: Params) {
 
   await audit({
     userId: access.userId,
+    shopId: id,
     entityType: "reconciliation",
     entityId: run.id,
     action: "accounting.reconciliation_snapshotted",

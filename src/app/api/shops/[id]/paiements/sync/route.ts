@@ -40,6 +40,7 @@ export async function POST(request: Request, { params }: Params) {
       action: "shop.payments_synced",
       result: "failure",
       userId: user.id,
+      shopId: id,
       entityType: "shop",
       entityId: id,
       ip: requestIp(request),

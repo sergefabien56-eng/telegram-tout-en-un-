@@ -58,6 +58,7 @@ export async function POST(request: Request, { params }: Params) {
       action: kind === "stocks" ? "shop.stocks_synced" : "shop.products_synced",
       result: "blocked",
       userId: user.id,
+      shopId: id,
       entityType: "shop",
       entityId: id,
       ip: requestIp(request),

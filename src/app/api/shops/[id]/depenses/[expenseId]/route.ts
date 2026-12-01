@@ -55,6 +55,7 @@ export async function PATCH(request: Request, { params }: Params) {
 
   await audit({
     userId: access.userId,
+    shopId: id,
     entityType: "expense",
     entityId: row.id,
     action: "accounting.expense_updated",
@@ -83,6 +84,7 @@ export async function DELETE(request: Request, { params }: Params) {
 
   await audit({
     userId: access.userId,
+    shopId: id,
     entityType: "expense",
     entityId: expenseId,
     action: "accounting.expense_deleted",

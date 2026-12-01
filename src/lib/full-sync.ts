@@ -134,6 +134,7 @@ export async function syncShopFully(params: {
 
   await audit({
     userId: params.userId,
+    shopId: params.shopId,
     entityType: "shop",
     entityId: params.shopId,
     action: "shop.full_synced",
