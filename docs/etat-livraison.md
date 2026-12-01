@@ -88,12 +88,12 @@ Une seconde synchronisation est idempotente (0 insertion). Détail : `docs/jumia
 
 Le logo communiqué par le commanditaire remplace le placeholder « TU » dans toute l'application : pictogramme vectoriel dans la barre latérale, l'accueil, la connexion et la Mini App, et icône applicative (`src/app/icon.svg`).
 
-| Contrôle | Résultat |
-|---|---|
-| Fidélité à la source officielle | **0,69/255 d'écart absolu moyen par canal (0,27 %)** |
-| Rendu desktop / mobile / Mini App, clair et sombre | vérifié dans un navigateur (captures régénérées) |
-| Typecheck · lint · tests unitaires | verts · **335 réussis / 2 ignorés** |
-| Suite E2E complète (dont audits WCAG axe) | **76 réussis / 0 échec** |
+| Contrôle                                           | Résultat                                             |
+| -------------------------------------------------- | ---------------------------------------------------- |
+| Fidélité à la source officielle                    | **0,69/255 d'écart absolu moyen par canal (0,27 %)** |
+| Rendu desktop / mobile / Mini App, clair et sombre | vérifié dans un navigateur (captures régénérées)     |
+| Typecheck · lint · tests unitaires                 | verts · **335 réussis / 2 ignorés**                  |
+| Suite E2E complète (dont audits WCAG axe)          | **76 réussis / 0 échec**                             |
 
 Détail : `docs/design-system.md` § 1.1 et `docs/matrice-etat-regressions.md` § 11.
 
@@ -106,26 +106,26 @@ pas de factures. Or la même API fournit les **étiquettes d'expédition**
 
 ### Ce qui a été construit
 
-| Brique | Emplacement | Rôle |
-| --- | --- | --- |
-| Schéma | `src/db/schema.ts` (migration `0018`) | `order_items` (21 colonnes) et `shipment_labels` (17 colonnes, PDF en `bytea`) |
-| Client Jumia | `src/lib/jumia/order-items.ts` | `GET /orders/items` (plusieurs commandes par appel) et `POST /orders/print-labels` |
-| Persistance | `src/lib/order-items.ts` · `src/lib/shipment-labels.ts` | upsert idempotent des articles et des étiquettes, trois états finaux |
-| Job | `src/lib/labels-sync.ts` | relecture des articles, éligibilité, impression, enregistrement |
-| Routes | `POST /api/shops/:id/etiquettes/generer` · `GET /api/etiquettes/:id/pdf` | permission `orders:write` / `orders:read` + périmètre vérifié côté serveur |
-| Interface | `/commandes/a-traiter/etiquettes` | deux sections : **Prêtes à expédier** et **En attente** |
+| Brique       | Emplacement                                                              | Rôle                                                                               |
+| ------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Schéma       | `src/db/schema.ts` (migration `0018`)                                    | `order_items` (21 colonnes) et `shipment_labels` (17 colonnes, PDF en `bytea`)     |
+| Client Jumia | `src/lib/jumia/order-items.ts`                                           | `GET /orders/items` (plusieurs commandes par appel) et `POST /orders/print-labels` |
+| Persistance  | `src/lib/order-items.ts` · `src/lib/shipment-labels.ts`                  | upsert idempotent des articles et des étiquettes, trois états finaux               |
+| Job          | `src/lib/labels-sync.ts`                                                 | relecture des articles, éligibilité, impression, enregistrement                    |
+| Routes       | `POST /api/shops/:id/etiquettes/generer` · `GET /api/etiquettes/:id/pdf` | permission `orders:write` / `orders:read` + périmètre vérifié côté serveur         |
+| Interface    | `/commandes/a-traiter/etiquettes`                                        | deux sections : **Prêtes à expédier** et **En attente**                            |
 
 ### Vérifications réelles
 
-| Contrôle | Résultat |
-| --- | --- |
+| Contrôle                                          | Résultat                                                                                                                           |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Contrat `GET /orders/items` relu sur l'API réelle | correspondance **exacte** des 17 champs (`trackingNumber`, `shipmentType`, `itemPriceLocal`, `country.code`, `product.sellerSku`…) |
-| Articles synchronisés depuis les 2 boutiques | **41 articles** (20 + 21), 0 écarté pour une autre boutique |
-| Articles imprimables (`READY_TO_SHIP` sans suivi) | **0** — aucun appel en écriture n'a donc été déclenché chez Jumia |
-| Rendu des deux sections (donnée réelle en base) | « Disponible » + `JG-00D-…` + bouton de téléchargement ; « Erreur Jumia » + code et message exacts |
-| Téléchargement du PDF | HTTP 200, `application/pdf`, `X-Content-SHA256`, octets identiques au document stocké |
-| Étiquette hors périmètre | **404** (aucune fuite entre boutiques) |
-| Redirections | `/commandes/factures` et `/commandes/a-traiter/factures` → **308** vers `/commandes/a-traiter/etiquettes` |
+| Articles synchronisés depuis les 2 boutiques      | **41 articles** (20 + 21), 0 écarté pour une autre boutique                                                                        |
+| Articles imprimables (`READY_TO_SHIP` sans suivi) | **0** — aucun appel en écriture n'a donc été déclenché chez Jumia                                                                  |
+| Rendu des deux sections (donnée réelle en base)   | « Disponible » + `JG-00D-…` + bouton de téléchargement ; « Erreur Jumia » + code et message exacts                                 |
+| Téléchargement du PDF                             | HTTP 200, `application/pdf`, `X-Content-SHA256`, octets identiques au document stocké                                              |
+| Étiquette hors périmètre                          | **404** (aucune fuite entre boutiques)                                                                                             |
+| Redirections                                      | `/commandes/factures` et `/commandes/a-traiter/factures` → **308** vers `/commandes/a-traiter/etiquettes`                          |
 
 ### Règles appliquées
 
@@ -142,22 +142,22 @@ pas de factures. Or la même API fournit les **étiquettes d'expédition**
 
 ### Tests
 
-| Suite | Commande | Résultat |
-| --- | --- | --- |
-| Unitaires (clés, décodage PDF, contrat `print-labels`) | `npx vitest run src/lib/__tests__/shipment-labels.test.ts src/lib/__tests__/print-labels.test.ts` | **15 réussis** |
-| Intégration (base réelle : idempotence, états, périmètre) | `npx vitest run src/lib/__tests__/shipment-labels.integration.test.ts` | **5 réussis** |
-| Contrat Jumia réel (lecture seule, opt-in `JUMIA_LIVE=1`) | `npx vitest run src/lib/__tests__/jumia-live.test.ts` | **2 réussis** |
-| Suite complète | `npm test` | **373 réussis / 7 ignorés** (55 fichiers passés, 3 ignorés) |
-| Chaîne d'impression complète (serveur Jumia simulé) | `npx vitest run src/lib/__tests__/labels-print.e2e.test.ts` | **2 réussis** |
-| End-to-end (suite entière) | `npx playwright test` | **79 réussis / 0 échec** |
-| Statique | `npm run typecheck` · `npm run lint` | verts |
+| Suite                                                     | Commande                                                                                          | Résultat                                                    |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Unitaires (clés, décodage PDF, contrat `print-labels`)    | `npx vitest run src/lib/__tests__/shipment-labels.test.ts src/lib/__tests__/print-labels.test.ts` | **15 réussis**                                              |
+| Intégration (base réelle : idempotence, états, périmètre) | `npx vitest run src/lib/__tests__/shipment-labels.integration.test.ts`                            | **5 réussis**                                               |
+| Contrat Jumia réel (lecture seule, opt-in `JUMIA_LIVE=1`) | `npx vitest run src/lib/__tests__/jumia-live.test.ts`                                             | **2 réussis**                                               |
+| Suite complète                                            | `npm test`                                                                                        | **373 réussis / 7 ignorés** (55 fichiers passés, 3 ignorés) |
+| Chaîne d'impression complète (serveur Jumia simulé)       | `npx vitest run src/lib/__tests__/labels-print.e2e.test.ts`                                       | **2 réussis**                                               |
+| End-to-end (suite entière)                                | `npx playwright test`                                                                             | **79 réussis / 0 échec**                                    |
+| Statique                                                  | `npm run typecheck` · `npm run lint`                                                              | verts                                                       |
 
 ### Les deux points laissés ouverts — et leur résolution
 
-| Point laissé ouvert | Résolution |
-| --- | --- |
-| **Suite E2E non rejouable** (Chromium exige `libnspr4.so`, non installable sans root) | **Réglé.** `scripts/install-chromium-deps.sh` récupère les paquets avec `apt-get download` (aucun privilège), les extrait dans `~/.local/chromium-deps`, et `playwright.config.ts` ajoute ce chemin au `LD_LIBRARY_PATH`. La suite complète **rejoue : 76 réussis / 0 échec** |
-| **Impression réelle d'une étiquette** jamais déclenchée | **Diagnostic établi, pas un défaut.** La relecture complète des deux boutiques donne **337 articles**, dont **0 imprimable** : aucun n'est à l'état `READY_TO_SHIP`. Jumia refuse d'imprimer l'étiquette d'un colis déjà suivi ou dans un état terminal — l'appel aurait été refusé. La chaîne complète est en revanche **prouvée** de bout en bout par un serveur local rejouant le contrat officiel (voir ci-dessous) |
+| Point laissé ouvert                                                                   | Résolution                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Suite E2E non rejouable** (Chromium exige `libnspr4.so`, non installable sans root) | **Réglé.** `scripts/install-chromium-deps.sh` récupère les paquets avec `apt-get download` (aucun privilège), les extrait dans `~/.local/chromium-deps`, et `playwright.config.ts` ajoute ce chemin au `LD_LIBRARY_PATH`. La suite complète **rejoue : 76 réussis / 0 échec**                                                                                                                                           |
+| **Impression réelle d'une étiquette** jamais déclenchée                               | **Diagnostic établi, pas un défaut.** La relecture complète des deux boutiques donne **337 articles**, dont **0 imprimable** : aucun n'est à l'état `READY_TO_SHIP`. Jumia refuse d'imprimer l'étiquette d'un colis déjà suivi ou dans un état terminal — l'appel aurait été refusé. La chaîne complète est en revanche **prouvée** de bout en bout par un serveur local rejouant le contrat officiel (voir ci-dessous) |
 
 ### Preuve de la chaîne d'impression
 
@@ -179,13 +179,13 @@ donnée**, pas une limite du code.
 
 ### Outillage ajouté
 
-| Outil | Rôle |
-| --- | --- |
-| `scripts/install-chromium-deps.sh` | installe les bibliothèques Chromium **sans root** (`npm run e2e:deps`) |
-| `playwright.config.ts` | rend ces bibliothèques visibles à Playwright, automatiquement |
-| `src/lib/__tests__/jumia-live.test.ts` | relecture du contrat `GET /orders/items` sur l'API réelle (opt-in `JUMIA_LIVE=1`) |
-| `src/lib/__tests__/jumia-printable-items.live.test.ts` | compte les articles réellement imprimables (opt-in `JUMIA_LIVE=1`) |
-| `src/lib/__tests__/labels-print.e2e.test.ts` | chaîne d'impression complète contre un serveur simulant Jumia |
+| Outil                                                  | Rôle                                                                              |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `scripts/install-chromium-deps.sh`                     | installe les bibliothèques Chromium **sans root** (`npm run e2e:deps`)            |
+| `playwright.config.ts`                                 | rend ces bibliothèques visibles à Playwright, automatiquement                     |
+| `src/lib/__tests__/jumia-live.test.ts`                 | relecture du contrat `GET /orders/items` sur l'API réelle (opt-in `JUMIA_LIVE=1`) |
+| `src/lib/__tests__/jumia-printable-items.live.test.ts` | compte les articles réellement imprimables (opt-in `JUMIA_LIVE=1`)                |
+| `src/lib/__tests__/labels-print.e2e.test.ts`           | chaîne d'impression complète contre un serveur simulant Jumia                     |
 
 `JUMIA_API_BASE` est désormais lu **à l'appel** (`jumiaApiBase()`) et non figé à l'import :
 l'API peut être redirigée vers un serveur local sans redémarrer le processus.
@@ -200,31 +200,31 @@ base, tests, build et parcours E2E.
 
 ### Ce qui a été contrôlé
 
-| Domaine | Contrôle | Résultat |
-| --- | --- | --- |
-| Inventaire des routes | 46 pages et 62 routes API relevées dans les fichiers ; 111 routes au build (pages + API + techniques) | **réconciliation exacte** |
-| Pages | balayage HTTP des 46 pages avec une session réelle | **46 / 46** répondent (200, 307 ou 308) |
-| API | balayage HTTP des 62 routes API (GET et POST) | **62 / 62** répondent ; les 405 sont des méthodes non prévues, pas des pannes |
-| Authentification | pages et API sans session | **307 vers `/login`** pour les pages, **401** pour les API |
-| Redirections | `/commandes/factures` et `/commandes/a-traiter/factures` | **308** vers `/commandes/a-traiter/etiquettes` |
-| Isolation | boutique d'un autre propriétaire (lecture, génération d'étiquettes) | **404** partout |
-| Permissions | membre de rôle `stock` : `orders:read` oui, `orders:write` non | **403** avec le motif exact, pas de fuite de données |
-| Santé | `/api/health` | `status: ok`, base et secrets détectés, migrations **ok** |
-| Base | contraintes, index uniques, orphelins, doublons | **0 orphelin**, **0 doublon**, index uniques **effectifs** (doublon rejeté : `23505`) |
-| Migrations | journal Drizzle ↔ base | **19 / 19** appliquées |
-| Connexion Jumia réelle | validation des refresh tokens + synchronisation de commandes | **2 comptes valides**, synchronisation **ok** (27 commandes lues) |
-| Génération d'étiquettes sur boutique réelle | `syncShopLabels` sur une boutique rattachée | **0 article éligible ⇒ 0 impression déclenchée**, 0 étiquette créée |
-| Téléchargement PDF | étiquette éphémère, propriétaire puis utilisateur tiers | **200** `application/pdf`, SHA-256 conforme, disposition correcte ; **404** pour un tiers |
-| Base après contrôle | nettoyage des données de test | **1 utilisateur, 2 boutiques, 320 commandes, 337 articles, 0 étiquette** |
+| Domaine                                     | Contrôle                                                                                              | Résultat                                                                                  |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Inventaire des routes                       | 46 pages et 62 routes API relevées dans les fichiers ; 111 routes au build (pages + API + techniques) | **réconciliation exacte**                                                                 |
+| Pages                                       | balayage HTTP des 46 pages avec une session réelle                                                    | **46 / 46** répondent (200, 307 ou 308)                                                   |
+| API                                         | balayage HTTP des 62 routes API (GET et POST)                                                         | **62 / 62** répondent ; les 405 sont des méthodes non prévues, pas des pannes             |
+| Authentification                            | pages et API sans session                                                                             | **307 vers `/login`** pour les pages, **401** pour les API                                |
+| Redirections                                | `/commandes/factures` et `/commandes/a-traiter/factures`                                              | **308** vers `/commandes/a-traiter/etiquettes`                                            |
+| Isolation                                   | boutique d'un autre propriétaire (lecture, génération d'étiquettes)                                   | **404** partout                                                                           |
+| Permissions                                 | membre de rôle `stock` : `orders:read` oui, `orders:write` non                                        | **403** avec le motif exact, pas de fuite de données                                      |
+| Santé                                       | `/api/health`                                                                                         | `status: ok`, base et secrets détectés, migrations **ok**                                 |
+| Base                                        | contraintes, index uniques, orphelins, doublons                                                       | **0 orphelin**, **0 doublon**, index uniques **effectifs** (doublon rejeté : `23505`)     |
+| Migrations                                  | journal Drizzle ↔ base                                                                                | **19 / 19** appliquées                                                                    |
+| Connexion Jumia réelle                      | validation des refresh tokens + synchronisation de commandes                                          | **2 comptes valides**, synchronisation **ok** (27 commandes lues)                         |
+| Génération d'étiquettes sur boutique réelle | `syncShopLabels` sur une boutique rattachée                                                           | **0 article éligible ⇒ 0 impression déclenchée**, 0 étiquette créée                       |
+| Téléchargement PDF                          | étiquette éphémère, propriétaire puis utilisateur tiers                                               | **200** `application/pdf`, SHA-256 conforme, disposition correcte ; **404** pour un tiers |
+| Base après contrôle                         | nettoyage des données de test                                                                         | **1 utilisateur, 2 boutiques, 320 commandes, 337 articles, 0 étiquette**                  |
 
 ### Défauts trouvés et corrigés
 
-| Défaut | Gravité | Correction |
-| --- | --- | --- |
-| `/commandes/<identifiant non UUID>` renvoyait une **erreur 500** (erreur SQL `22P02` remontée à l'utilisateur) | réelle | `src/lib/ids.ts` : `isUuid()` ; la page et `getShopAccess()` traitent un identifiant malformé comme « introuvable » → **404** |
-| Identifiant de boutique, de compte Jumia ou de membre malformé : même chemin d'erreur SQL | réelle | même garde-fou appliqué dans `permissions.ts`, `jumia/accounts.ts` et `shops.ts` |
-| `upsertOrderItems` lisait les articles existants **une requête par commande** (320 requêtes pour une lecture complète) | performance | une seule requête large + filtrage du couple exact en mémoire : lecture live passée de **60 s à 14,8 s** |
-| Dates de statut figées au 22/11/2026 dans la documentation | documentaire | documentation remise à jour au 26/11/2026 |
+| Défaut                                                                                                                 | Gravité      | Correction                                                                                                                    |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `/commandes/<identifiant non UUID>` renvoyait une **erreur 500** (erreur SQL `22P02` remontée à l'utilisateur)         | réelle       | `src/lib/ids.ts` : `isUuid()` ; la page et `getShopAccess()` traitent un identifiant malformé comme « introuvable » → **404** |
+| Identifiant de boutique, de compte Jumia ou de membre malformé : même chemin d'erreur SQL                              | réelle       | même garde-fou appliqué dans `permissions.ts`, `jumia/accounts.ts` et `shops.ts`                                              |
+| `upsertOrderItems` lisait les articles existants **une requête par commande** (320 requêtes pour une lecture complète) | performance  | une seule requête large + filtrage du couple exact en mémoire : lecture live passée de **60 s à 14,8 s**                      |
+| Dates de statut figées au 22/11/2026 dans la documentation                                                             | documentaire | documentation remise à jour au 26/11/2026                                                                                     |
 
 ### Note sur le statut des migrations
 
@@ -244,27 +244,27 @@ de bout en bout, et **aucune impression n'a été déclenchée sur un compte ven
 
 Le lot (étiquettes + synchronisation automatique) a été **commité, poussé et déployé**.
 
-| Élément | Valeur |
-| --- | --- |
-| Commit | `a4ae2a9` — `feat(ventes): étiquettes à imprimer + synchronisation automatique` |
-| Branche distante | `main` = `a4ae2a9da9745af3c8faa682272fa3629761fe6d` |
-| CI | run `45895601782` — **2 jobs verts** : `lint-test-build` (lint, typecheck, tests, build) et `e2e-smoke` (Chromium, parcours publics, accessibilité WCAG 2.1 AA) |
-| Déploiement | run `45895777780` — **succès** : secret présent, déploiement Render déclenché, mise en ligne et `/api/health` vérifiés |
-| Production | `https://tout-en-un-business-manager.onrender.com` — `/api/health` publie `commit: a4ae2a9da9745af3c8faa682272fa3629761fe6d`, `migrations.ok: true` |
+| Élément          | Valeur                                                                                                                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Commit           | `a4ae2a9` — `feat(ventes): étiquettes à imprimer + synchronisation automatique`                                                                                 |
+| Branche distante | `main` = `a4ae2a9da9745af3c8faa682272fa3629761fe6d`                                                                                                             |
+| CI               | run `45895601782` — **2 jobs verts** : `lint-test-build` (lint, typecheck, tests, build) et `e2e-smoke` (Chromium, parcours publics, accessibilité WCAG 2.1 AA) |
+| Déploiement      | run `45895777780` — **succès** : secret présent, déploiement Render déclenché, mise en ligne et `/api/health` vérifiés                                          |
+| Production       | `https://tout-en-un-business-manager.onrender.com` — `/api/health` publie `commit: a4ae2a9da9745af3c8faa682272fa3629761fe6d`, `migrations.ok: true`             |
 
 ### Contrôles effectués sur la production déployée
 
-| Contrôle | Attendu | Constaté |
-| --- | --- | --- |
-| `/api/health` | commit `a4ae2a9` | **conforme** |
-| `/commandes/a-traiter/etiquettes` | 200 | **200** — page « Étiquettes à imprimer », trois états (disponible / pas encore disponible / refus Jumia), filtre par boutique, composant d'auto-sync présent |
-| `/commandes/a-traiter/factures` | 308 → `/etiquettes` | **308**, `location: /commandes/a-traiter/etiquettes` |
-| `GET /api/shops/:id/auto-sync` | état de fraîcheur | `stale: true` sur les deux boutiques, verrou libéré |
-| `POST /api/shops/:id/auto-sync` | `started: true` | **conforme**, puis cycle `périmé=true` → relecture → `lastSyncAt` mis à jour → `périmé=false` |
-| Audit base | `shop.orders_auto_synced` puis `shop.orders_synced` | **présents** (21:10:18Z puis 21:10:19Z) |
-| `GET /api/cron/sync` sans secret / faux secret / secret en query string | **401** | **401** dans les trois cas |
-| `GET /api/cron/sync` avec `Authorization: Bearer <CRON_SECRET>` | 200 | **200** (`shops: 1`, `protected: true`) |
-| Base après déploiement | 2 utilisateurs, 2 boutiques, 320 commandes, 337 articles, 0 étiquette, 2 comptes Jumia | **conforme** ; tables `order_items` et `shipment_labels` présentes (migration `0018` appliquée) |
+| Contrôle                                                                | Attendu                                                                                | Constaté                                                                                                                                                     |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/api/health`                                                           | commit `a4ae2a9`                                                                       | **conforme**                                                                                                                                                 |
+| `/commandes/a-traiter/etiquettes`                                       | 200                                                                                    | **200** — page « Étiquettes à imprimer », trois états (disponible / pas encore disponible / refus Jumia), filtre par boutique, composant d'auto-sync présent |
+| `/commandes/a-traiter/factures`                                         | 308 → `/etiquettes`                                                                    | **308**, `location: /commandes/a-traiter/etiquettes`                                                                                                         |
+| `GET /api/shops/:id/auto-sync`                                          | état de fraîcheur                                                                      | `stale: true` sur les deux boutiques, verrou libéré                                                                                                          |
+| `POST /api/shops/:id/auto-sync`                                         | `started: true`                                                                        | **conforme**, puis cycle `périmé=true` → relecture → `lastSyncAt` mis à jour → `périmé=false`                                                                |
+| Audit base                                                              | `shop.orders_auto_synced` puis `shop.orders_synced`                                    | **présents** (21:10:18Z puis 21:10:19Z)                                                                                                                      |
+| `GET /api/cron/sync` sans secret / faux secret / secret en query string | **401**                                                                                | **401** dans les trois cas                                                                                                                                   |
+| `GET /api/cron/sync` avec `Authorization: Bearer <CRON_SECRET>`         | 200                                                                                    | **200** (`shops: 1`, `protected: true`)                                                                                                                      |
+| Base après déploiement                                                  | 2 utilisateurs, 2 boutiques, 320 commandes, 337 articles, 0 étiquette, 2 comptes Jumia | **conforme** ; tables `order_items` et `shipment_labels` présentes (migration `0018` appliquée)                                                              |
 
 ### Note sur l'accès au dépôt
 
@@ -290,11 +290,11 @@ dans l'onglet « En attente » de « À traiter ».
 
 Trois lectures directes de l'API Vendor Center, sans interprétation :
 
-| Lecture | Résultat |
-| --- | --- |
-| `GET /orders` (90 jours) | commande `325542321` présente, `status: "Multiple Status"`, `totalItems: 2`, `packedItems: 1`, `updatedAt: 2026-11-10T19:08:09Z` |
+| Lecture                        | Résultat                                                                                                                           |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /orders` (90 jours)       | commande `325542321` présente, `status: "Multiple Status"`, `totalItems: 2`, `packedItems: 1`, `updatedAt: 2026-11-10T19:08:09Z`   |
 | `GET /orders/items` (articles) | article 1 `CANCELED` (`statusDetail: "Duplicated order"`), article 2 `DELIVERED` (suivi `DS-AAC-325542321-9031`, expédié le 07/11) |
-| Base de l'application | **identique** : 1 article `CANCELED`, 1 article `DELIVERED` |
+| Base de l'application          | **identique** : 1 article `CANCELED`, 1 article `DELIVERED`                                                                        |
 
 La donnée de l'application était donc **juste**. Ce n'était pas une synchronisation
 manquante ni un statut périmé : la commande n'avait simplement **plus rien à préparer**
@@ -329,13 +329,13 @@ donc pas diverger. Un test d'intégration compare les deux sur la base réelle.
 
 ### Preuves
 
-| Contrôle | Avant | Après |
-| --- | --- | --- |
-| MaxiShopsCI — « En attente » | **1** | **0** |
-| MaxiShopsCI — « Livrées » | 127 | **128** (la commande `325542321` y rejoint) |
-| NKSF SHOP — « En attente » / « Prêtes à expédier » | 0 / 0 | 0 / 0 |
-| Commande `325542321` | classée « en attente » | classée **« livrées »** |
-| Page « À traiter » (application locale, session réelle) | « En attente : 1 » | **« En attente : 0 »** |
+| Contrôle                                                | Avant                  | Après                                       |
+| ------------------------------------------------------- | ---------------------- | ------------------------------------------- |
+| MaxiShopsCI — « En attente »                            | **1**                  | **0**                                       |
+| MaxiShopsCI — « Livrées »                               | 127                    | **128** (la commande `325542321` y rejoint) |
+| NKSF SHOP — « En attente » / « Prêtes à expédier »      | 0 / 0                  | 0 / 0                                       |
+| Commande `325542321`                                    | classée « en attente » | classée **« livrées »**                     |
+| Page « À traiter » (application locale, session réelle) | « En attente : 1 »     | **« En attente : 0 »**                      |
 
 Tests ajoutés : `order-status.test.ts` (19 tests, dont les 6 cas de la nouvelle règle),
 `orders-workspace.integration.test.ts` (fixture multi-statuts réelle, régression
@@ -379,19 +379,19 @@ alertes ne portent que des faits lisibles en base.
 
 ## Tests — ce qui est testé
 
-| Scénario exigé | Couverture |
-| --- | --- |
-| Nouvelle commande, application ouverte | E2E (`alertes-commandes.spec.ts`) + intégration |
-| Arrivée pendant l'absence, rattrapée à la réouverture | E2E (alerte **non vue** présentée) + intégration (lecture personnelle : un utilisateur qui a vu n'a pas signalé l'autre) |
-| Alerte avant / après 24 h | Unitaire (18 tests), intégration, E2E |
-| Renforcement de l'alerte (escalade) | Unitaire + intégration + E2E (priorité `critical`, alerte réveillée) |
-| Changement de statut de la commande | Intégration + E2E (alerte résolue avec sa raison) |
-| Absence de doublons | Intégration (réconciliation rejouée 3×) + E2E (une seule alerte) |
-| Synchronisation en panne | Intégration + E2E (alerte `synchronisation`, résolue au retour) |
-| Statuts d'articles mixtes | Intégration (article livré + annulé → aucune alerte) + E2E (1 `PENDING` + 1 `DELIVERED` → 1 article à préparer) |
-| Utilisateur non autorisé | E2E : rôle `stock` → **403** sur l'action de préparation ; `owner` → le contrôle des articles prend le relais (400) |
-| Succès / refus / réponse partielle Jumia | Unitaire (`jumia-order-preparation.test.ts`, 7 tests) : succès complet, réussite partielle (article par article), refus complet, enveloppe vide, refus global |
-| Décodage réel des transporteurs Jumia | Sonde **lecture seule** exécutée sur l'API réelle (HTTP 200, format conforme) |
+| Scénario exigé                                        | Couverture                                                                                                                                                    |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Nouvelle commande, application ouverte                | E2E (`alertes-commandes.spec.ts`) + intégration                                                                                                               |
+| Arrivée pendant l'absence, rattrapée à la réouverture | E2E (alerte **non vue** présentée) + intégration (lecture personnelle : un utilisateur qui a vu n'a pas signalé l'autre)                                      |
+| Alerte avant / après 24 h                             | Unitaire (18 tests), intégration, E2E                                                                                                                         |
+| Renforcement de l'alerte (escalade)                   | Unitaire + intégration + E2E (priorité `critical`, alerte réveillée)                                                                                          |
+| Changement de statut de la commande                   | Intégration + E2E (alerte résolue avec sa raison)                                                                                                             |
+| Absence de doublons                                   | Intégration (réconciliation rejouée 3×) + E2E (une seule alerte)                                                                                              |
+| Synchronisation en panne                              | Intégration + E2E (alerte `synchronisation`, résolue au retour)                                                                                               |
+| Statuts d'articles mixtes                             | Intégration (article livré + annulé → aucune alerte) + E2E (1 `PENDING` + 1 `DELIVERED` → 1 article à préparer)                                               |
+| Utilisateur non autorisé                              | E2E : rôle `stock` → **403** sur l'action de préparation ; `owner` → le contrôle des articles prend le relais (400)                                           |
+| Succès / refus / réponse partielle Jumia              | Unitaire (`jumia-order-preparation.test.ts`, 7 tests) : succès complet, réussite partielle (article par article), refus complet, enveloppe vide, refus global |
+| Décodage réel des transporteurs Jumia                 | Sonde **lecture seule** exécutée sur l'API réelle (HTTP 200, format conforme)                                                                                 |
 
 Résultats : **414 tests unitaires + intégration réussis / 7 ignorés** (61
 fichiers) · **88 tests E2E réussis / 0 échec** · typecheck, lint et build
@@ -404,13 +404,13 @@ sur `main`. CI verte, workflow « Déploiement Render » vert.
 
 Contrôles sur `https://tout-en-un-business-manager.onrender.com` :
 
-| Contrôle | Résultat |
-| --- | --- |
-| `/api/health` | HTTP 200, `commit: 2ac75e7c17fdd19dac3a13a1dafe89d2a64a029f` |
-| Migration `0019` | appliquée au démarrage du service (`migrations.ok = true`) |
-| `GET /api/order-alerts` (session réelle) | HTTP 200 — **0 alerte**, 0 non vue, 2 boutiques au périmètre |
-| `GET /alertes` | HTTP 200 — section « Commandes Jumia » et réglage du seuil présents |
-| `GET /commandes/<commande réelle>` | HTTP 200 — section « Préparation » présente, mention « Prêt à expédier n'est pas expédié » |
+| Contrôle                                        | Résultat                                                                                                                                                    |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/health`                                   | HTTP 200, `commit: 2ac75e7c17fdd19dac3a13a1dafe89d2a64a029f`                                                                                                |
+| Migration `0019`                                | appliquée au démarrage du service (`migrations.ok = true`)                                                                                                  |
+| `GET /api/order-alerts` (session réelle)        | HTTP 200 — **0 alerte**, 0 non vue, 2 boutiques au périmètre                                                                                                |
+| `GET /alertes`                                  | HTTP 200 — section « Commandes Jumia » et réglage du seuil présents                                                                                         |
+| `GET /commandes/<commande réelle>`              | HTTP 200 — section « Préparation » présente, mention « Prêt à expédier n'est pas expédié »                                                                  |
 | `GET /api/orders/<commande réelle>/preparation` | HTTP 200 — famille `pretes-a-expedier`, article `Prête à expédier` avec son **vrai** numéro de suivi, aucun transporteur proposé (aucun article à emballer) |
 
 Les **0 alerte** en production sont le résultat correct : sur les données
@@ -440,6 +440,7 @@ ne fabrique donc aucune alerte.
   inventée par l'application.
 - **La notification Telegram hors application** : hors périmètre, et
   volontairement absente.
+
 ## Test réel sur une commande Jumia genuine — 27/11/2026
 
 Une **vraie** commande est arrivée chez MaxiShopsCI pendant la livraison :
@@ -448,15 +449,15 @@ Jumia le 27/11 à 18:54:03, 1 article (`b2b38de5-108f-43ee-8220-0874db3b2d99`,
 SKU `VBR1`), 4 169 XOF, retrait point relais Yopougon. Le module a été
 exercé **de bout en bout** sur elle, via l'API de production.
 
-| Étape | Résultat réel |
-| --- | --- |
-| Synchronisation automatique | Commande détectée à 18:55:12, **69 s** après sa création chez Jumia |
-| Alerte créée | `nouvelle_commande` / `info`, **sans intervention** (voir le texte ci-dessous) |
-| `GET /api/orders/<id>/preparation` | 200 — famille `en-attente`, 1 article à emballer, Jumia propose **1 seul** transporteur : `CI-VDO-Own-Yop-Station` |
-| `POST {action: "pack"}` | **200** — Jumia crée le colis : vrai numéro de suivi `DS-FAJ-385851761-8118` |
-| Alerte après `pack` | **Résolue automatiquement** : « La commande est préparée : elle n'attend plus d'action. » |
-| `POST {action: "ready_to_ship"}` | **200** — confirmation de Jumia, article passé à `READY_TO_SHIP` |
-| Contrôle direct `GET /orders/items` | `status: READY_TO_SHIP`, `trackingNumber: DS-FAJ-385851761-8118`, **`shippedDate: null`** |
+| Étape                               | Résultat réel                                                                                                      |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Synchronisation automatique         | Commande détectée à 18:55:12, **69 s** après sa création chez Jumia                                                |
+| Alerte créée                        | `nouvelle_commande` / `info`, **sans intervention** (voir le texte ci-dessous)                                     |
+| `GET /api/orders/<id>/preparation`  | 200 — famille `en-attente`, 1 article à emballer, Jumia propose **1 seul** transporteur : `CI-VDO-Own-Yop-Station` |
+| `POST {action: "pack"}`             | **200** — Jumia crée le colis : vrai numéro de suivi `DS-FAJ-385851761-8118`                                       |
+| Alerte après `pack`                 | **Résolue automatiquement** : « La commande est préparée : elle n'attend plus d'action. »                          |
+| `POST {action: "ready_to_ship"}`    | **200** — confirmation de Jumia, article passé à `READY_TO_SHIP`                                                   |
+| Contrôle direct `GET /orders/items` | `status: READY_TO_SHIP`, `trackingNumber: DS-FAJ-385851761-8118`, **`shippedDate: null`**                          |
 
 Le dernier point est la preuve que « Prêt à expédier » n'est **pas**
 « expédié » : la commande est prête à partir, le transporteur ne l'a pas
@@ -519,12 +520,12 @@ article déjà suivi. La sélection locale est désormais :
 
 **Preuve réelle** — deux étiquettes obtenues de Jumia pour MaxiShopsCI :
 
-| Commande | Article | Suivi | PDF stocké | Empreinte |
-| --- | --- | --- | --- | --- |
+| Commande  | Article                                | Suivi                   | PDF stocké                     | Empreinte                   |
+| --------- | -------------------------------------- | ----------------------- | ------------------------------ | --------------------------- |
 | 358145761 | `9328395e-6c6d-4a15-a1b9-9b4fc91b3f00` | `DS-EAH-358145761-4492` | 49 571 octets, en-tête `%PDF-` | SHA-256 `78db778a6a535390…` |
 | 385851761 | `b2b38de5-108f-43ee-8220-0874db3b2d99` | `DS-FAJ-385851761-8118` | 49 173 octets, en-tête `%PDF-` | SHA-256 `d46b7725475d4a04…` |
 
-Le PDF n'est enregistré comme *disponible* qu'après décodage base64,
+Le PDF n'est enregistré comme _disponible_ qu'après décodage base64,
 vérification de l'en-tête `%PDF-` et calcul de son empreinte SHA-256. Le
 numéro de suivi du colis est reporté sur l'article, qui n'est alors plus
 proposé à l'impression : **un colis n'est jamais réimprimé chez Jumia**.
@@ -574,11 +575,11 @@ changements de préférence du système en direct.
 
 **Preuve** : reproduction avant correction (système en mode sombre) :
 
-| Situation | Avant | Après |
-| --- | --- | --- |
-| Aucun choix enregistré | sombre | sombre |
+| Situation                        | Avant     | Après  |
+| -------------------------------- | --------- | ------ |
+| Aucun choix enregistré           | sombre    | sombre |
 | Choix « Système », au chargement | **clair** | sombre |
-| Après un clic sur « Filtrer » | **clair** | sombre |
+| Après un clic sur « Filtrer »    | **clair** | sombre |
 
 Test de non-régression `e2e/apparence-theme.spec.ts` (3 scénarios) : il
 **échoue** avec l'ancien script (2 échecs sur 3) et passe avec la
@@ -593,13 +594,13 @@ données sont inchangés. Détail : `docs/design-system.md` § 4.2 et § 4.5.
 
 ## Ce qui a changé
 
-| Élément | Avant | Après |
-| --- | --- | --- |
-| Thèmes | deux modes (clair / sombre) + un choix « système » | **trois thèmes explicites** : « Bleu nuit / turquoise », « Clair », « Sombre » |
-| Portée du choix | navigateur (`localStorage`) | **compte** (`users.theme`, migration `0020_user_theme`) |
-| Barre latérale | huit sections A–H à plat | **quatre familles** `01`–`04`, modules et sous-rubriques inchangés |
-| Mini App | tiroir à plat | mêmes familles, seuls les accents Telegram conservés |
-| Réglage | dans l'en-tête | page dédiée **`/apparence`** (sans nouveau module de navigation) |
+| Élément         | Avant                                              | Après                                                                          |
+| --------------- | -------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Thèmes          | deux modes (clair / sombre) + un choix « système » | **trois thèmes explicites** : « Bleu nuit / turquoise », « Clair », « Sombre » |
+| Portée du choix | navigateur (`localStorage`)                        | **compte** (`users.theme`, migration `0020_user_theme`)                        |
+| Barre latérale  | huit sections A–H à plat                           | **quatre familles** `01`–`04`, modules et sous-rubriques inchangés             |
+| Mini App        | tiroir à plat                                      | mêmes familles, seuls les accents Telegram conservés                           |
+| Réglage         | dans l'en-tête                                     | page dédiée **`/apparence`** (sans nouveau module de navigation)               |
 
 ### Le thème bleu nuit / turquoise
 
@@ -628,23 +629,23 @@ chaque changement de thème, et **supprimé à la déconnexion**.
 
 ### Défauts trouvés et corrigés au passage
 
-| Défaut | Gravité | Correction |
-| --- | --- | --- |
-| `currentTheme()` lisait `document` pendant le rendu **serveur** de `/apparence` → `ReferenceError: document is not defined` | réelle | garde-fou `typeof document === "undefined"` + état initial du sélecteur rendu **identique** côté serveur et côté client (pas d'hydratation divergente) |
-| La session était relue jusqu'à trois fois par page (layout racine, layout applicatif, page) | performance | `getSessionUser` est mémoïsé par requête (`cache` de React) : **une seule lecture** |
-| Le cookie de thème n'était pas posé à l'inscription ni après validation 2FA | mineure | les trois chemins de connexion posent désormais le cookie |
-| Le cookie de thème survivait à la déconnexion | mineure | il est supprimé avec la session |
+| Défaut                                                                                                                      | Gravité     | Correction                                                                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `currentTheme()` lisait `document` pendant le rendu **serveur** de `/apparence` → `ReferenceError: document is not defined` | réelle      | garde-fou `typeof document === "undefined"` + état initial du sélecteur rendu **identique** côté serveur et côté client (pas d'hydratation divergente) |
+| La session était relue jusqu'à trois fois par page (layout racine, layout applicatif, page)                                 | performance | `getSessionUser` est mémoïsé par requête (`cache` de React) : **une seule lecture**                                                                    |
+| Le cookie de thème n'était pas posé à l'inscription ni après validation 2FA                                                 | mineure     | les trois chemins de connexion posent désormais le cookie                                                                                              |
+| Le cookie de thème survivait à la déconnexion                                                                               | mineure     | il est supprimé avec la session                                                                                                                        |
 
 ### Contrastes (WCAG AA)
 
 Trois défauts de contraste ont été trouvés par l'audit `axe` de la suite E2E, et
 corrigés :
 
-| Emplacement | Avant | Après |
-| --- | --- | --- |
-| Pastille « Configuré » (page d'accueil) | `bg-green-50` + `text-success` → **1,66:1** | `badge-success` (fond teinté) → lisible |
-| Onglet actif de sous-rubrique | `bg-primary/50` + `text-night` → **4,22:1** | `bg-primary/10` + `text-primary-ink` |
-| Titre de famille (barre latérale, thème clair) | `text-nav-marker/90` → **3,96:1** | `text-nav-marker` → **4,62:1** |
+| Emplacement                                    | Avant                                       | Après                                   |
+| ---------------------------------------------- | ------------------------------------------- | --------------------------------------- |
+| Pastille « Configuré » (page d'accueil)        | `bg-green-50` + `text-success` → **1,66:1** | `badge-success` (fond teinté) → lisible |
+| Onglet actif de sous-rubrique                  | `bg-primary/50` + `text-night` → **4,22:1** | `bg-primary/10` + `text-primary-ink`    |
+| Titre de famille (barre latérale, thème clair) | `text-nav-marker/90` → **3,96:1**           | `text-nav-marker` → **4,62:1**          |
 
 Le test de contrastes (`src/config/__tests__/contrast.test.ts`) couvre désormais les
 **trois** palettes (et non plus seulement `:root` et `.dark`), y compris les paires de
@@ -652,13 +653,13 @@ la barre latérale et le texte posé sur le fond principal.
 
 ## Tests
 
-| Suite | Commande | Résultat |
-| --- | --- | --- |
-| Unitaires + intégration | `npm test` | **432 réussis / 7 ignorés** (60 fichiers) |
-| End-to-end (suite entière) | `npx playwright test` | **95 réussis / 0 échec** |
-| Thèmes (modèle compte + propriétaire) | `npx vitest run src/lib/__tests__/theme.test.ts` | **10 réussis** |
-| Statique | `npm run typecheck` · `npm run lint` | verts |
-| Build | `npm run build` | vert |
+| Suite                                 | Commande                                         | Résultat                                  |
+| ------------------------------------- | ------------------------------------------------ | ----------------------------------------- |
+| Unitaires + intégration               | `npm test`                                       | **432 réussis / 7 ignorés** (60 fichiers) |
+| End-to-end (suite entière)            | `npx playwright test`                            | **95 réussis / 0 échec**                  |
+| Thèmes (modèle compte + propriétaire) | `npx vitest run src/lib/__tests__/theme.test.ts` | **10 réussis**                            |
+| Statique                              | `npm run typecheck` · `npm run lint`             | verts                                     |
+| Build                                 | `npm run build`                                  | vert                                      |
 
 Le test permanent `e2e/apparence-theme.spec.ts` a été **réécrit** : il ne manipule
 plus `localStorage` comme si le thème appartenait au navigateur. Il vérifie six
@@ -684,24 +685,24 @@ identique à celui appliqué (`ALTER TABLE "users" ADD COLUMN "theme" text;`).
 
 Le lot est **commité, poussé et déployé**.
 
-| Élément | Valeur |
-| --- | --- |
-| Commit | `4e03f4c` — `feat(interface): trois thèmes par compte et barre latérale en familles` |
-| Branche distante | `main` = `4e03f4c987d5db3397114a26e0b51a176eaf3624` (poussé par avance rapide, sans réécriture) |
-| CI | run `46184045549` — **verte** |
-| Déploiement | run `46184189599` (« Déploiement Render ») — **succès** |
-| Production | `https://tout-en-un-business-manager.onrender.com` — `/api/health` publie `commit: 4e03f4c987d5db3397114a26e0b51a176eaf3624`, `migrations.ok: true` |
+| Élément          | Valeur                                                                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Commit           | `4e03f4c` — `feat(interface): trois thèmes par compte et barre latérale en familles`                                                                |
+| Branche distante | `main` = `4e03f4c987d5db3397114a26e0b51a176eaf3624` (poussé par avance rapide, sans réécriture)                                                     |
+| CI               | run `46184045549` — **verte**                                                                                                                       |
+| Déploiement      | run `46184189599` (« Déploiement Render ») — **succès**                                                                                             |
+| Production       | `https://tout-en-un-business-manager.onrender.com` — `/api/health` publie `commit: 4e03f4c987d5db3397114a26e0b51a176eaf3624`, `migrations.ok: true` |
 
 ### Contrôles effectués sur la production déployée
 
-| Contrôle | Attendu | Constaté |
-| --- | --- | --- |
-| `/api/health` | commit `4e03f4c`, migrations `ok` | **conforme** |
-| Migration `0020_user_theme` | appliquée au démarrage du service | **`migrations.ok: true`** |
-| `/` | 200, thème bleu nuit par défaut | **200**, `data-theme="night"`, script de thème présent |
-| `/login` | 200 | **200** |
-| `/apparence` sans session | 307 vers `/login` | **307** |
-| `GET /api/preferences/theme` sans session | 401 | **401** `« Non authentifié. »` |
+| Contrôle                                  | Attendu                           | Constaté                                               |
+| ----------------------------------------- | --------------------------------- | ------------------------------------------------------ |
+| `/api/health`                             | commit `4e03f4c`, migrations `ok` | **conforme**                                           |
+| Migration `0020_user_theme`               | appliquée au démarrage du service | **`migrations.ok: true`**                              |
+| `/`                                       | 200, thème bleu nuit par défaut   | **200**, `data-theme="night"`, script de thème présent |
+| `/login`                                  | 200                               | **200**                                                |
+| `/apparence` sans session                 | 307 vers `/login`                 | **307**                                                |
+| `GET /api/preferences/theme` sans session | 401                               | **401** `« Non authentifié. »`                         |
 
 ### Note sur l'accès au dépôt
 
@@ -726,10 +727,10 @@ Le module **« Catalogue et stocks »** (section D) n'affiche plus sept entrées
 affiche **deux rubriques**, et **rien d'autre**. Les sept vues sont retrouvées **dans les
 pages**.
 
-| Rubrique | Présentation dans la page | Vues | Routes | Permission |
-| --- | --- | --- | --- | --- |
+| Rubrique                 | Présentation dans la page  | Vues                               | Routes                                         | Permission                                      |
+| ------------------------ | -------------------------- | ---------------------------------- | ---------------------------------------------- | ----------------------------------------------- |
 | **Produits & catalogue** | **menu déroulant compact** | Produits, Catégories, Prix, Stocks | `/produits`, `/categories`, `/prix`, `/stocks` | `products:read` (×3), `inventory:read` (Stocks) |
-| **Gestion du stock** | **onglets internes** | Mouvements, Entrepôts, Inventaires | `/mouvements`, `/entrepots`, `/inventaires` | `inventory:read` |
+| **Gestion du stock**     | **onglets internes**       | Mouvements, Entrepôts, Inventaires | `/mouvements`, `/entrepots`, `/inventaires`    | `inventory:read`                                |
 
 Dans la barre latérale (web) comme dans le tiroir (Mini App), le module **« Catalogue et
 stocks »** est un **titre** — pas un menu déroulant — et ses deux rubriques sont
@@ -746,15 +747,15 @@ maquette : Mouvements, Entrepôts et Inventaires restent des onglets, pas un men
 
 **Correspondance ancien accès → nouvelle destination** (rien n'est perdu) :
 
-| Ancien accès | Nouvelle destination |
-| --- | --- |
-| Produits | Produits & catalogue → Produits (`/produits`) |
-| Catégories | Produits & catalogue → Catégories (`/categories`) |
-| Prix | Produits & catalogue → Prix (`/prix`) |
-| Stocks | Produits & catalogue → Stocks (`/stocks`) |
-| Mouvements | Gestion du stock → onglet Mouvements (`/mouvements`) |
-| Entrepôts | Gestion du stock → onglet Entrepôts (`/entrepots`) |
-| Inventaires | Gestion du stock → onglet Inventaires (`/inventaires`) |
+| Ancien accès | Nouvelle destination                                   |
+| ------------ | ------------------------------------------------------ |
+| Produits     | Produits & catalogue → Produits (`/produits`)          |
+| Catégories   | Produits & catalogue → Catégories (`/categories`)      |
+| Prix         | Produits & catalogue → Prix (`/prix`)                  |
+| Stocks       | Produits & catalogue → Stocks (`/stocks`)              |
+| Mouvements   | Gestion du stock → onglet Mouvements (`/mouvements`)   |
+| Entrepôts    | Gestion du stock → onglet Entrepôts (`/entrepots`)     |
+| Inventaires  | Gestion du stock → onglet Inventaires (`/inventaires`) |
 
 Le mode de présentation de chaque rubrique est écrit **une seule fois**, dans
 `navigation.config.ts` (`CATALOG_RUBRIQUE_MODES`) : les pages le lisent, elles ne le
@@ -778,11 +779,11 @@ redéfinissent pas.
 
 ### Ce que chaque écran dit, et ce qu'il ne dit pas
 
-| Vue | Elle montre | Elle ne montre pas |
-| --- | --- | --- |
-| **Mouvements** | la dernière quantité lue chez Jumia, sa date et son ancienneté | l'historique des variations, la cause d'un mouvement |
-| **Entrepôts** | l'emplacement du vendeur, les quantités déclarées | les emplacements Jumia Express : l'API Vendor Center n'expose qu'un **stock global**, sans ventilation par entrepôt |
-| **Inventaires** | la quantité enregistrée, comparée à un comptage physique **vide** | un écart jamais appliqué : aucune quantité n'est réécrite par l'application |
+| Vue             | Elle montre                                                       | Elle ne montre pas                                                                                                  |
+| --------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| **Mouvements**  | la dernière quantité lue chez Jumia, sa date et son ancienneté    | l'historique des variations, la cause d'un mouvement                                                                |
+| **Entrepôts**   | l'emplacement du vendeur, les quantités déclarées                 | les emplacements Jumia Express : l'API Vendor Center n'expose qu'un **stock global**, sans ventilation par entrepôt |
+| **Inventaires** | la quantité enregistrée, comparée à un comptage physique **vide** | un écart jamais appliqué : aucune quantité n'est réécrite par l'application                                         |
 
 **Règle de lecture appliquée partout** : une donnée absente s'affiche `—`, jamais `0`.
 Sur l'écran Prix, les colonnes **« Prix (Jumia) »** et **« Promo (Jumia) »** se distinguent
@@ -816,15 +817,15 @@ avec 8 px de débordement.
 
 ### Tests
 
-| Suite | Commande | Résultat |
-| --- | --- | --- |
-| Unitaires + intégration | `npm test` | **446 réussis / 7 ignorés** (64 fichiers) |
-| Navigation (nouveau) | `npx vitest run src/lib/__tests__/navigation-catalogue.test.ts` | **13 réussis** |
-| End-to-end (suite entière) | `npx playwright test` | **106 réussis / 0 échec** |
-| End-to-end (catalogue) | `npx playwright test e2e/catalogue-navigation.spec.ts` | **10 réussis** |
-| Accessibilité (7 vues) | `npx playwright test e2e/accessibilite.spec.ts` | **11 réussis** |
-| Statique | `npx tsc --noEmit` · `npx eslint src` | verts |
-| Build | `npm run build` | vert |
+| Suite                      | Commande                                                        | Résultat                                  |
+| -------------------------- | --------------------------------------------------------------- | ----------------------------------------- |
+| Unitaires + intégration    | `npm test`                                                      | **446 réussis / 7 ignorés** (64 fichiers) |
+| Navigation (nouveau)       | `npx vitest run src/lib/__tests__/navigation-catalogue.test.ts` | **13 réussis**                            |
+| End-to-end (suite entière) | `npx playwright test`                                           | **106 réussis / 0 échec**                 |
+| End-to-end (catalogue)     | `npx playwright test e2e/catalogue-navigation.spec.ts`          | **10 réussis**                            |
+| Accessibilité (7 vues)     | `npx playwright test e2e/accessibilite.spec.ts`                 | **11 réussis**                            |
+| Statique                   | `npx tsc --noEmit` · `npx eslint src`                           | verts                                     |
+| Build                      | `npm run build`                                                 | vert                                      |
 
 `e2e/catalogue-navigation.spec.ts` vérifie : la structure exacte de la barre latérale (deux
 rubriques **liens**, aucune vue à plat), le passage d'une rubrique à l'autre, le **menu
@@ -848,20 +849,20 @@ ouvert dans la fenêtre Telegram, sans débordement) ·
 
 ### Contrôles effectués sur la production déployée
 
-| Contrôle | Attendu | Constaté |
-| --- | --- | --- |
-| `/api/health` | commit déployé `7c05c3e`, migrations `ok` | **conforme** |
-| Les sept vues du catalogue | 200 avec leur titre | **7/7** |
-| Les deux rubriques dans la barre latérale rendue | visibles, sans clic | **« Produits & catalogue »** et **« Gestion du stock »** |
-| Le module dans la barre latérale | un titre, pas un menu déroulant | **conforme** |
-| Aucune vue à plat dans la barre latérale | 0 lien | **0/7** |
-| « Produits & catalogue » | un menu déroulant compact de 4 entrées | **4/4** |
-| La vue affichée est marquée | la coche + `aria-current="page"` sur la bonne entrée | **4/4** (Produits, Catégories, Prix, Stocks) |
-| « Gestion du stock » | 3 onglets internes, onglet actif correct | **3/3** |
-| Le menu déroulant au clavier | ouverture, parcours, activation, Échap | **9/9** — `Entrée` ouvre, `↓` parcourt, `Entrée` charge `/categories`, le focus revient sur le bouton, `Échap` referme et rend le focus |
-| Le tiroir de la Mini App | les deux rubriques, aucune vue à plat | **conforme** (0/7) |
-| Le menu déroulant dans la Mini App | 4 entrées, aucun débordement horizontal | **4/4**, **0 px** |
-| Pages protégées sans session | 307 vers `/login` | **conforme** (les sept) |
+| Contrôle                                         | Attendu                                              | Constaté                                                                                                                                |
+| ------------------------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/health`                                    | commit déployé `7c05c3e`, migrations `ok`            | **conforme**                                                                                                                            |
+| Les sept vues du catalogue                       | 200 avec leur titre                                  | **7/7**                                                                                                                                 |
+| Les deux rubriques dans la barre latérale rendue | visibles, sans clic                                  | **« Produits & catalogue »** et **« Gestion du stock »**                                                                                |
+| Le module dans la barre latérale                 | un titre, pas un menu déroulant                      | **conforme**                                                                                                                            |
+| Aucune vue à plat dans la barre latérale         | 0 lien                                               | **0/7**                                                                                                                                 |
+| « Produits & catalogue »                         | un menu déroulant compact de 4 entrées               | **4/4**                                                                                                                                 |
+| La vue affichée est marquée                      | la coche + `aria-current="page"` sur la bonne entrée | **4/4** (Produits, Catégories, Prix, Stocks)                                                                                            |
+| « Gestion du stock »                             | 3 onglets internes, onglet actif correct             | **3/3**                                                                                                                                 |
+| Le menu déroulant au clavier                     | ouverture, parcours, activation, Échap               | **9/9** — `Entrée` ouvre, `↓` parcourt, `Entrée` charge `/categories`, le focus revient sur le bouton, `Échap` referme et rend le focus |
+| Le tiroir de la Mini App                         | les deux rubriques, aucune vue à plat                | **conforme** (0/7)                                                                                                                      |
+| Le menu déroulant dans la Mini App               | 4 entrées, aucun débordement horizontal              | **4/4**, **0 px**                                                                                                                       |
+| Pages protégées sans session                     | 307 vers `/login`                                    | **conforme** (les sept)                                                                                                                 |
 
 Contrôle reproductible : `node scripts/verif-catalogue-production.mjs`,
 `node scripts/verif-menu-clavier-production.mjs` (parcours au clavier) et
@@ -902,16 +903,16 @@ La navigation est désormais structurée en **huit modules**, chacun regroupé e
 trois rubriques**. Les vues ne sont plus des entrées de menu : elles sont retrouvées à
 l'intérieur de la page, par un sélecteur (menu déroulant compact ou onglets internes).
 
-| Module | Rubriques |
-|---|---|
-| **Tableau de bord** | Vue d'ensemble · Activité & alertes · Mon espace |
-| **Ventes & commandes** | Commandes · Expéditions & retours · Villes & localités |
-| **Boutiques & plateformes** | Boutiques Jumia · Ajouter un produit · Réseaux sociaux *(à venir)* |
-| **Catalogue & stocks** | Produits & catalogue · Gestion du stock |
-| **Finances & comptabilité** | Vue financière · Gestion comptable *(à venir)* · Exports financiers |
-| **Analyses & rapports** | Rapports · Téléchargements |
-| **Automatisation & IA** | Assistante MIMI · Automatisations & alertes |
-| **Administration** | Utilisateurs & accès · Suivi & sécurité · Paramètres *(à venir)* |
+| Module                      | Rubriques                                                           |
+| --------------------------- | ------------------------------------------------------------------- |
+| **Tableau de bord**         | Vue d'ensemble · Activité & alertes · Mon espace                    |
+| **Ventes & commandes**      | Commandes · Expéditions & retours · Villes & localités              |
+| **Boutiques & plateformes** | Boutiques Jumia · Ajouter un produit · Réseaux sociaux _(à venir)_  |
+| **Catalogue & stocks**      | Produits & catalogue · Gestion du stock                             |
+| **Finances & comptabilité** | Vue financière · Gestion comptable _(à venir)_ · Exports financiers |
+| **Analyses & rapports**     | Rapports · Téléchargements                                          |
+| **Automatisation & IA**     | Assistante MIMI · Automatisations & alertes                         |
+| **Administration**          | Utilisateurs & accès · Suivi & sécurité · Paramètres _(à venir)_    |
 
 Les libellés visibles portent le `&` (« Ventes & commandes », « Boutiques & plateformes »,
 « Catalogue & stocks », « Finances & comptabilité », « Analyses & rapports »,
@@ -946,18 +947,18 @@ désormais décidé **à partir de la position du bouton**, qui est la seule sou
 
 ## Vérifications réelles
 
-| Contrôle | Résultat |
-|---|---|
-| TypeScript (`tsc --noEmit`) | vert |
-| ESLint (`src`) | vert |
-| Build Next.js | réussi |
-| Vitest complet | **458 réussis / 7 ignorés** (61 fichiers réussis, 3 ignorés) |
-| Playwright — suite complète | **115 réussis / 0 échec** |
-| Playwright — `e2e/navigation-modules.spec.ts` | **8/8** (contrat des huit modules) |
-| Playwright — boutiques / Mini App / pilotage | **11/11** |
-| Playwright — `e2e/catalogue-navigation.spec.ts` | **10/10** (le débordement a disparu) |
-| Débordement horizontal Mini App | **0 px** (mesuré à 420 px, menu ouvert) |
-| Base de test après la suite | aucun compte ni boutique résiduel (seul le compte de démonstration protégé subsiste) |
+| Contrôle                                        | Résultat                                                                             |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------ |
+| TypeScript (`tsc --noEmit`)                     | vert                                                                                 |
+| ESLint (`src`)                                  | vert                                                                                 |
+| Build Next.js                                   | réussi                                                                               |
+| Vitest complet                                  | **458 réussis / 7 ignorés** (61 fichiers réussis, 3 ignorés)                         |
+| Playwright — suite complète                     | **115 réussis / 0 échec**                                                            |
+| Playwright — `e2e/navigation-modules.spec.ts`   | **8/8** (contrat des huit modules)                                                   |
+| Playwright — boutiques / Mini App / pilotage    | **11/11**                                                                            |
+| Playwright — `e2e/catalogue-navigation.spec.ts` | **10/10** (le débordement a disparu)                                                 |
+| Débordement horizontal Mini App                 | **0 px** (mesuré à 420 px, menu ouvert)                                              |
+| Base de test après la suite                     | aucun compte ni boutique résiduel (seul le compte de démonstration protégé subsiste) |
 
 La cloche de notifications donne désormais un **accès direct** à la page « Notifications »
 (« Tout voir »), et un accès ancré aux préférences (« Préférences » → `/notifications#preferences`).
@@ -989,24 +990,24 @@ y étaient des `<div>` inertes — on pouvait cliquer dessus sans que rien ne se
 
 ### Correctifs
 
-| Défaut | Correctif |
-|---|---|
-| Encadrement refusé | `Content-Security-Policy: frame-ancestors` (remplace `X-Frame-Options`), posé par le middleware et surchargeable par `FRAME_ANCESTORS` |
-| Session perdue dans un cadre | `SESSION_SAME_SITE=none` (avec `Secure` imposé) — jamais activé par défaut |
-| Modules non cliquables sur la page d'accueil | chaque module devient un lien vers sa première rubrique utilisable |
+| Défaut                                       | Correctif                                                                                                                              |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Encadrement refusé                           | `Content-Security-Policy: frame-ancestors` (remplace `X-Frame-Options`), posé par le middleware et surchargeable par `FRAME_ANCESTORS` |
+| Session perdue dans un cadre                 | `SESSION_SAME_SITE=none` (avec `Secure` imposé) — jamais activé par défaut                                                             |
+| Modules non cliquables sur la page d'accueil | chaque module devient un lien vers sa première rubrique utilisable                                                                     |
 
 La protection contre le clickjacking reste en place : toute origine non listée est refusée.
 
 ### Vérifications
 
-| Contrôle | Résultat |
-|---|---|
-| Application dans une iframe tierce, session ouverte | tableau de bord affiché, module déplié au clic, navigation vers `/commandes` OK |
-| En-tête `Content-Security-Policy` | présent sur les pages **et** sur l'API |
-| Cookie de session | `SameSite=None; Secure` quand `SESSION_SAME_SITE=none`, `Lax` par défaut |
-| Test E2E dédié | `e2e/cadre-tiers.spec.ts` — verrouille l'encadrement, le SameSite et la manipulation dans le cadre |
-| Playwright — suite complète | **118 réussis / 0 échec** |
-| Vitest | **457 réussis / 7 ignorés** — un échec préexistant, reproduit à l'identique sans les modifications (`labels-real-shop.test.ts`, qui dépend de l'état live des commandes chez Jumia) |
+| Contrôle                                            | Résultat                                                                                                                                                                            |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Application dans une iframe tierce, session ouverte | tableau de bord affiché, module déplié au clic, navigation vers `/commandes` OK                                                                                                     |
+| En-tête `Content-Security-Policy`                   | présent sur les pages **et** sur l'API                                                                                                                                              |
+| Cookie de session                                   | `SameSite=None; Secure` quand `SESSION_SAME_SITE=none`, `Lax` par défaut                                                                                                            |
+| Test E2E dédié                                      | `e2e/cadre-tiers.spec.ts` — verrouille l'encadrement, le SameSite et la manipulation dans le cadre                                                                                  |
+| Playwright — suite complète                         | **118 réussis / 0 échec**                                                                                                                                                           |
+| Vitest                                              | **457 réussis / 7 ignorés** — un échec préexistant, reproduit à l'identique sans les modifications (`labels-real-shop.test.ts`, qui dépend de l'état live des commandes chez Jumia) |
 
 ### Note
 
@@ -1025,13 +1026,13 @@ toute origine tierce. C'est un arbitrage assumé, pas un oubli — il faudra une
 
 La refonte de navigation et les correctifs d'interactivité sont **en ligne**.
 
-| Élément | Valeur |
-|---|---|
-| Branche | `main` |
-| Commit de refonte | `df31a7cebe0e1cd1494d771db7277ba8988eb80c` (`df31a7c`) |
-| Commit en ligne | `a7cf209d0a202288be52a00eb6f87e4deda63f77` (`a7cf209`) — refonte + outillage de validation |
-| Commit précédent en ligne | `618bb34588b3aff8d32cbac9f8dd5debed81ac12` |
-| Production | https://tout-en-un-business-manager.onrender.com |
+| Élément                   | Valeur                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------ |
+| Branche                   | `main`                                                                                     |
+| Commit de refonte         | `df31a7cebe0e1cd1494d771db7277ba8988eb80c` (`df31a7c`)                                     |
+| Commit en ligne           | `a7cf209d0a202288be52a00eb6f87e4deda63f77` (`a7cf209`) — refonte + outillage de validation |
+| Commit précédent en ligne | `618bb34588b3aff8d32cbac9f8dd5debed81ac12`                                                 |
+| Production                | https://tout-en-un-business-manager.onrender.com                                           |
 
 ## Chaîne de publication
 
@@ -1052,15 +1053,15 @@ La refonte de navigation et les correctifs d'interactivité sont **en ligne**.
 `scripts/smoke-production.mjs` rejoue les parcours dans un Chromium réel, **sur la production** :
 **24 succès / 0 échec** (21 avant la rubrique Paramètres, 3 de plus depuis).
 
-| Parcours | Résultat |
-|---|---|
-| Santé | `status=ok`, commit en ligne = commit poussé |
-| En-têtes | `X-Frame-Options` absent ; CSP `frame-ancestors` sur la page **et** sur l'API |
-| Page publique | les 8 modules sont des **liens** et mènent à une page qui répond (8/8 en 200) |
-| Parcours authentifié | les 8 modules sont dans la barre latérale ; « Ventes & commandes » se déplie au clic (`aria-expanded` `false` → `true`) ; `/commandes` s'affiche avec « Toutes les commandes » |
-| Ancres et notifications | `#indicateurs` présent ; la cloche s'ouvre et mène à `/notifications` |
-| Page Paramètres | la page s'ouvre, ses 5 sections sont présentes, le nom affiché est modifiable |
-| CSP **appliquée** | une origine autorisée encadre l'application ; une origine non autorisée est refusée par le navigateur (`violates the Content Security Policy directive: frame-ancestors`) |
+| Parcours                | Résultat                                                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Santé                   | `status=ok`, commit en ligne = commit poussé                                                                                                                                   |
+| En-têtes                | `X-Frame-Options` absent ; CSP `frame-ancestors` sur la page **et** sur l'API                                                                                                  |
+| Page publique           | les 8 modules sont des **liens** et mènent à une page qui répond (8/8 en 200)                                                                                                  |
+| Parcours authentifié    | les 8 modules sont dans la barre latérale ; « Ventes & commandes » se déplie au clic (`aria-expanded` `false` → `true`) ; `/commandes` s'affiche avec « Toutes les commandes » |
+| Ancres et notifications | `#indicateurs` présent ; la cloche s'ouvre et mène à `/notifications`                                                                                                          |
+| Page Paramètres         | la page s'ouvre, ses 5 sections sont présentes, le nom affiché est modifiable                                                                                                  |
+| CSP **appliquée**       | une origine autorisée encadre l'application ; une origine non autorisée est refusée par le navigateur (`violates the Content Security Policy directive: frame-ancestors`)      |
 
 ## Preuve visuelle
 
@@ -1082,21 +1083,21 @@ La rubrique **Paramètres** (module Administration, famille Système) n'était q
 réservé : annoncée « à venir », sans lien, et `/parametres` répondait 404. Elle est devenue une
 **vraie page**, ouverte à tout utilisateur connecté.
 
-| Avant | Après |
-|---|---|
-| « Paramètres » — bientôt, sans lien | un lien vers `/parametres` |
-| `/parametres` → 404 | une page complète, en cinq sections |
-| aucun réglage de compte | nom affiché et sessions ouvertes |
+| Avant                               | Après                               |
+| ----------------------------------- | ----------------------------------- |
+| « Paramètres » — bientôt, sans lien | un lien vers `/parametres`          |
+| `/parametres` → 404                 | une page complète, en cinq sections |
+| aucun réglage de compte             | nom affiché et sessions ouvertes    |
 
 ## Ce que la page contient
 
-| Section | Contenu | Réglable ici ? |
-|---|---|---|
-| Profil | nom affiché, adresse e-mail | **nom** seulement |
-| Apparence | thème en cours | non — `/apparence` règle le thème |
-| Notifications | canaux et types d'alertes actifs | non — `/notifications` les règle |
-| Sécurité | état de la double authentification | non — `/securite` l'active |
-| Sessions actives | navigateurs encore connectés | **oui** |
+| Section          | Contenu                            | Réglable ici ?                    |
+| ---------------- | ---------------------------------- | --------------------------------- |
+| Profil           | nom affiché, adresse e-mail        | **nom** seulement                 |
+| Apparence        | thème en cours                     | non — `/apparence` règle le thème |
+| Notifications    | canaux et types d'alertes actifs   | non — `/notifications` les règle  |
+| Sécurité         | état de la double authentification | non — `/securite` l'active        |
+| Sessions actives | navigateurs encore connectés       | **oui**                           |
 
 ## Deux règles tenues
 
@@ -1112,30 +1113,30 @@ l'interface.
 
 ## Ce qui a été ajouté
 
-| Fichier | Rôle |
-|---|---|
-| `src/lib/account.ts` | identité du compte, sessions actives, révocation |
-| `src/app/api/account/profile/route.ts` | `PUT` — enregistre le nom affiché |
-| `src/app/api/account/sessions/route.ts` | `GET` — sessions actives |
-| `src/app/api/account/sessions/[id]/route.ts` | `DELETE` — ferme une session |
-| `src/app/(app)/parametres/page.tsx` | la page |
-| `src/components/account-profile-form.tsx` | formulaire du nom affiché |
-| `src/components/account-sessions.tsx` | liste des sessions, fermeture |
-| `e2e/parametres.spec.ts` | 4 tests : lien réel, enregistrement du nom, sessions, garde de l'API |
+| Fichier                                      | Rôle                                                                 |
+| -------------------------------------------- | -------------------------------------------------------------------- |
+| `src/lib/account.ts`                         | identité du compte, sessions actives, révocation                     |
+| `src/app/api/account/profile/route.ts`       | `PUT` — enregistre le nom affiché                                    |
+| `src/app/api/account/sessions/route.ts`      | `GET` — sessions actives                                             |
+| `src/app/api/account/sessions/[id]/route.ts` | `DELETE` — ferme une session                                         |
+| `src/app/(app)/parametres/page.tsx`          | la page                                                              |
+| `src/components/account-profile-form.tsx`    | formulaire du nom affiché                                            |
+| `src/components/account-sessions.tsx`        | liste des sessions, fermeture                                        |
+| `e2e/parametres.spec.ts`                     | 4 tests : lien réel, enregistrement du nom, sessions, garde de l'API |
 
 Les deux actions sensibles sont journalisées : `account.profile_updated` et
 `account.session_revoked`.
 
 ## Tests
 
-| Contrôle | Résultat |
-|---|---|
-| `e2e/parametres.spec.ts` | **4 réussis / 0 échec** |
-| `src/lib/__tests__/account.integration.test.ts` | **3 réussis / 0 échec** |
-| Playwright — suite complète | **122 réussis / 0 échec** |
-| Vitest — suite complète | **461 réussis / 7 ignorés** |
-| `e2e/navigation-modules.spec.ts` (modifié) | **8 réussis / 0 échec** |
-| `src/lib/__tests__/navigation.test.ts` (modifié) | **13 réussis / 0 échec** |
+| Contrôle                                         | Résultat                    |
+| ------------------------------------------------ | --------------------------- |
+| `e2e/parametres.spec.ts`                         | **4 réussis / 0 échec**     |
+| `src/lib/__tests__/account.integration.test.ts`  | **3 réussis / 0 échec**     |
+| Playwright — suite complète                      | **122 réussis / 0 échec**   |
+| Vitest — suite complète                          | **461 réussis / 7 ignorés** |
+| `e2e/navigation-modules.spec.ts` (modifié)       | **8 réussis / 0 échec**     |
+| `src/lib/__tests__/navigation.test.ts` (modifié) | **13 réussis / 0 échec**    |
 
 Les tests modifiés l'ont été parce que « Paramètres » n'est plus une fonction à venir : il
 n'est plus dans la liste des vues « à venir », et `/parametres` doit maintenant exister.
@@ -1148,13 +1149,13 @@ barre latérale (un vrai lien, plus « à venir »). Régénérables par
 
 ## Publication
 
-| Élément | Valeur |
-|---|---|
-| Commit | `ea6a4f6093170af815e5aaca0bae3844f835ef3c` (`ea6a4f6`) |
-| Chaîne | push `main` → CI verte (`46359659299`) → workflow « Déploiement Render » (`46359858932`) → build |
-| Commit vérifié en ligne | `/api/health` → `ea6a4f6093170af815e5aaca0bae3844f835ef3c` ✅ |
-| Validation de production | `scripts/smoke-production.mjs` → **24 succès / 0 échec** |
-| Capture de la production | `captures/prod-7-parametres.png` (hors dépôt : données métier réelles) |
+| Élément                  | Valeur                                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------ |
+| Commit                   | `ea6a4f6093170af815e5aaca0bae3844f835ef3c` (`ea6a4f6`)                                           |
+| Chaîne                   | push `main` → CI verte (`46359659299`) → workflow « Déploiement Render » (`46359858932`) → build |
+| Commit vérifié en ligne  | `/api/health` → `ea6a4f6093170af815e5aaca0bae3844f835ef3c` ✅                                    |
+| Validation de production | `scripts/smoke-production.mjs` → **24 succès / 0 échec**                                         |
+| Capture de la production | `captures/prod-7-parametres.png` (hors dépôt : données métier réelles)                           |
 
 ---
 
@@ -1191,13 +1192,13 @@ plus `shops.status` (22 colonnes restantes).
 
 ## Correctif
 
-| Élément | Avant | Après |
-|---|---|---|
-| Lecture des tables | SQL brut (`shops`, `audit_logs`) | **schéma Drizzle** (`src/lib/health.ts`) |
-| État d'une boutique | colonne `shops.status` (supprimée) | état **calculé** (`connectionStates`) |
-| Périmètre des listes | toutes les boutiques de la base | **boutiques accessibles** à l'utilisateur |
-| Contrôle d'accès | aucun | `admin:read`, comme `/admin` et `/admin/diagnostics` |
-| Erreur de base | exception qui cassait la page | **bandeau affiché**, page rendue |
+| Élément              | Avant                              | Après                                                |
+| -------------------- | ---------------------------------- | ---------------------------------------------------- |
+| Lecture des tables   | SQL brut (`shops`, `audit_logs`)   | **schéma Drizzle** (`src/lib/health.ts`)             |
+| État d'une boutique  | colonne `shops.status` (supprimée) | état **calculé** (`connectionStates`)                |
+| Périmètre des listes | toutes les boutiques de la base    | **boutiques accessibles** à l'utilisateur            |
+| Contrôle d'accès     | aucun                              | `admin:read`, comme `/admin` et `/admin/diagnostics` |
+| Erreur de base       | exception qui cassait la page      | **bandeau affiché**, page rendue                     |
 
 Le SQL brut ne subsiste que sur les **catalogues PostgreSQL**
 (`information_schema`, `pg_stat_user_tables`), qui n'appartiennent pas au
@@ -1205,12 +1206,12 @@ schéma de l'application et ne peuvent donc pas dériver.
 
 ## Non-régression
 
-| Test | Nature | Ce qu'il empêche |
-|---|---|---|
-| `src/lib/__tests__/sql-derivation.test.ts` | **statique, tourne en CI** | tout SQL brut visant une table de l'application : une colonne supprimée doit casser le **build**, pas la production |
-| `src/lib/__tests__/health.integration.test.ts` | base réelle | une requête qui lit une colonne absente du schéma réel |
-| `e2e/sante.spec.ts` | navigateur | l'affichage d'un bandeau « Base inaccessible » (le **contenu**, pas le code HTTP) |
-| `scripts/smoke-production.mjs` | production | la même vérification **en production**, là où le défaut avait passé |
+| Test                                           | Nature                     | Ce qu'il empêche                                                                                                    |
+| ---------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/__tests__/sql-derivation.test.ts`     | **statique, tourne en CI** | tout SQL brut visant une table de l'application : une colonne supprimée doit casser le **build**, pas la production |
+| `src/lib/__tests__/health.integration.test.ts` | base réelle                | une requête qui lit une colonne absente du schéma réel                                                              |
+| `e2e/sante.spec.ts`                            | navigateur                 | l'affichage d'un bandeau « Base inaccessible » (le **contenu**, pas le code HTTP)                                   |
+| `scripts/smoke-production.mjs`                 | production                 | la même vérification **en production**, là où le défaut avait passé                                                 |
 
 Preuve que le garde-fou mord : restauré sur l'ancien code, le test
 `sql-derivation` échoue en nommant précisément
@@ -1218,13 +1219,13 @@ Preuve que le garde-fou mord : restauré sur l'ancien code, le test
 
 ## Tests
 
-| Contrôle | Résultat |
-|---|---|
-| `src/lib/__tests__/sql-derivation.test.ts` | **2 réussis / 0 échec** |
-| `src/lib/__tests__/health.integration.test.ts` | **4 réussis / 0 échec** |
-| `e2e/sante.spec.ts` | **2 réussis / 0 échec** |
-| `e2e/navigation-modules.spec.ts` | **8 réussis / 0 échec** |
-| Vitest — suite complète | **512 réussis / 7 ignorés** |
+| Contrôle                                       | Résultat                    |
+| ---------------------------------------------- | --------------------------- |
+| `src/lib/__tests__/sql-derivation.test.ts`     | **2 réussis / 0 échec**     |
+| `src/lib/__tests__/health.integration.test.ts` | **4 réussis / 0 échec**     |
+| `e2e/sante.spec.ts`                            | **2 réussis / 0 échec**     |
+| `e2e/navigation-modules.spec.ts`               | **8 réussis / 0 échec**     |
+| Vitest — suite complète                        | **512 réussis / 7 ignorés** |
 
 ---
 
@@ -1260,12 +1261,12 @@ retrouver la boutique concernée autrement que par les métadonnées.
 
 ## Correctif
 
-| Avant | Après |
-|---|---|
-| `audit()` ignore la boutique | `audit()` accepte `shopId` et l'écrit dans la colonne indexée |
-| 49 actions journalisées sur une boutique, sans rattachement | les **50** passent la boutique en paramètre (`shopId`) |
-| le journal ne pouvait être filtré que par son auteur | il est filtré par **la boutique**, indépendamment de l'auteur |
-| une boutique supprimée faisait perdre la trace | la trace **survit** : la clé étrangère est en `ON DELETE SET NULL` |
+| Avant                                                       | Après                                                              |
+| ----------------------------------------------------------- | ------------------------------------------------------------------ |
+| `audit()` ignore la boutique                                | `audit()` accepte `shopId` et l'écrit dans la colonne indexée      |
+| 49 actions journalisées sur une boutique, sans rattachement | les **50** passent la boutique en paramètre (`shopId`)             |
+| le journal ne pouvait être filtré que par son auteur        | il est filtré par **la boutique**, indépendamment de l'auteur      |
+| une boutique supprimée faisait perdre la trace              | la trace **survit** : la clé étrangère est en `ON DELETE SET NULL` |
 
 Les actions sans boutique — authentification, administration globale,
 compte utilisateur — restent sans rattachement : c'est correct, elles ne
@@ -1287,11 +1288,11 @@ La migration `drizzle/0022_audit_shop_rattachement.sql` rattache l'historique
 à partir d'indices **déjà présents dans la ligne** : l'entité visée
 (`entity_type = 'shop'`), ou les métadonnées (`new_value->>'shopId'`).
 
-| Mesure | Valeur |
-|---|---|
-| entrées rattachées | **2 824** |
-| clé étrangère violée après reprise | **0** |
-| idempotence | le rejeu ne change rien |
+| Mesure                             | Valeur                  |
+| ---------------------------------- | ----------------------- |
+| entrées rattachées                 | **2 824**               |
+| clé étrangère violée après reprise | **0**                   |
+| idempotence                        | le rejeu ne change rien |
 
 Entrées non rattachées et **legitimes** : celles dont la boutique n'existe
 plus (7 entrées `accounting.*` issues de boutiques de test purgées), et
@@ -1299,19 +1300,117 @@ celles qui ne concernent aucune boutique (authentification, compte).
 
 ## Non-régression
 
-| Test | Nature | Ce qu'il empêche |
-|---|---|---|
-| `src/lib/__tests__/audit-shop-binding.test.ts` | **statique, tourne en CI** | une action journalisée sur une boutique sans `shopId` ; le helper qui cesse d'écrire la colonne |
-| `src/lib/__tests__/audit-shop-scope.integration.test.ts` | base réelle | une trace qui disparaît quand son auteur n'est plus membre, ou quand la boutique disparaît |
+| Test                                                     | Nature                     | Ce qu'il empêche                                                                                |
+| -------------------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------- |
+| `src/lib/__tests__/audit-shop-binding.test.ts`           | **statique, tourne en CI** | une action journalisée sur une boutique sans `shopId` ; le helper qui cesse d'écrire la colonne |
+| `src/lib/__tests__/audit-shop-scope.integration.test.ts` | base réelle                | une trace qui disparaît quand son auteur n'est plus membre, ou quand la boutique disparaît      |
 
 Preuve que le garde-fou mord : retiré le `shopId` d'un appel
 `audit()`, le test statique échoue en nommant le fichier et l'appel fautifs.
 
 ## Tests
 
-| Contrôle | Résultat |
-|---|---|
-| `src/lib/__tests__/audit-shop-binding.test.ts` | **2 réussis / 0 échec** |
-| `src/lib/__tests__/audit-shop-scope.integration.test.ts` | **3 réussis / 0 échec** |
-| Vitest — suite complète | **517 réussis / 7 ignorés** |
-| E2E (comptabilité, navigation, Santé) | **15 réussis / 0 échec** |
+| Contrôle                                                 | Résultat                    |
+| -------------------------------------------------------- | --------------------------- |
+| `src/lib/__tests__/audit-shop-binding.test.ts`           | **2 réussis / 0 échec**     |
+| `src/lib/__tests__/audit-shop-scope.integration.test.ts` | **3 réussis / 0 échec**     |
+| Vitest — suite complète                                  | **517 réussis / 7 ignorés** |
+| E2E (comptabilité, navigation, Santé)                    | **15 réussis / 0 échec**    |
+
+---
+
+# Reprises de données : règle R6 (2026-11-30)
+
+## Ce qui s'est passé
+
+La migration `0022_audit_shop_rattachement` est une **reprise de données** :
+elle n'ajoute aucune colonne, elle **renseigne** `audit_logs.shop_id` sur
+l'historique. Elle a été livrée dans `drizzle/` — le dossier appliqué
+**automatiquement à chaque démarrage** du serveur — et a donc été exécutée
+en production sans validation préalable.
+
+Conséquence mesurée : **2 822 lignes** historiques ont été rattachées.
+Aucune ligne supprimée, aucune valeur modifiée, 0 violation de clé
+étrangère.
+
+La règle **R6** du `PROJET.md` est inscrite pour que cela ne se reproduise
+pas.
+
+## Le mécanisme de la règle
+
+| Élément                                          | Rôle                                                                                  |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `drizzle/` + `drizzle/meta/_journal.json`        | appliqués **automatiquement** à chaque démarrage (`src/lib/db-migrate.ts`)            |
+| `drizzle/data/`                                  | reprises de données — **jamais** appliquées automatiquement                           |
+| `scripts/apply-data-migration.mjs`               | application manuelle, **exige `--confirm`** (code de sortie 3 sans)                   |
+| `drizzle_data_migrations`                        | registre des reprises appliquées (nom + empreinte SHA-256 + date)                     |
+| `src/lib/__tests__/data-migration-guard.test.ts` | garde-fou **statique** : fait échouer la CI si le journal automatique contient du DML |
+
+Point technique vérifié dans le code de Drizzle : `readMigrationFiles()` ne
+lit **que** les fichiers listés dans le journal. Un fichier absent du
+journal n'est jamais exécuté — d'où la séparation possible entre
+« schéma automatique » et « données manuelles ».
+
+## Preuve que le garde-fou mord
+
+Une reprise de données a été injectée dans le journal
+(`9999_backfill_illegal.sql`, `UPDATE audit_logs ...`) : le test
+`data-migration-guard` échoue en nommant le fichier et la table visés. La
+simulation a été retirée et le journal restauré.
+
+`0022` est la **seule** migration de tout l'historique à contenir du DML :
+les 22 autres sont du DDL pur. Elle est la seule exception listée dans le
+test, avec sa raison — déjà appliquée, la révoquer ne serait qu'un leurre.
+
+## Identifier les lignes touchées par `0022`
+
+Critère exact et reproductible :
+
+```sql
+-- Instant d'application de la migration
+SELECT to_timestamp(1796082408431 / 1000.0);  -- 2026-11-30T23:46:48.431Z
+
+-- Lignes modifiées par 0022 :.shop_id renseigné ET créées avant cet instant
+SELECT count(*) FROM audit_logs
+WHERE shop_id IS NOT NULL AND created_at < '2026-11-30T23:46:48.431Z';
+-- 2 822
+
+-- Décomposition
+--   règle 1 (entity_type='shop', entity_id = shops.id) : 2 817
+--   règle 2 (new_value->>'shopId' = shops.id)         :     5
+```
+
+Le critère est **exact**, et non approché : les règles de la migration sont
+des fonctions déterministes du contenu de la ligne, et la re-derivation
+reproduit le **même** `shop_id` pour les 2 822 lignes (2 822 / 2 822).
+
+Les écritures postérieures au correctif ne sont pas concernées : elles
+sont identifiables par `created_at >= '2026-11-30T23:46:48.431Z'` (471 lignes
+au moment du contrôle).
+
+## Effet d'un retour arrière
+
+`UPDATE audit_logs SET shop_id = NULL` sur ces 2 822 lignes serait
+réversible (colonne nullable, aucun déclencheur, aucune politique RLS) et
+n'effacerait rien d'autre. Effets attendus :
+
+| Conséquence                                                                | Portée                                                                                                    |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 2 774 lignes resteraient visibles via leur auteur                          | le filtre `or(shopId, userId)` de la page Activités les retrouve                                          |
+| **48 lignes deviendraient invisibles**                                     | `user_id IS NULL` : ni auteur, ni boutique — le défaut corrigé réapparaît pour elles                      |
+| les décomptes par boutique de `/sante` et `/admin` perdraient 2 822 lignes | le rattachement historique disparaît                                                                      |
+| la reprise resterait **rejouable**                                         | les règles étant déterministes, un nouveau passage rattacherait les lignes dont la boutique existe encore |
+
+Le retour arrière n'est **pas** parfaitement réversible : une boutique
+supprimée entre le retour arrière et une nouvelle reprise ne pourrait plus
+être rattachée (la règle exige que la boutique existe). Les 2 822 lignes
+actuelles pointent vers des boutiques vivantes ; 0 boutique parmi elles ne
+risque de disparaître d'ici là.
+
+## Trou connu
+
+10 lignes sont écrites par l'ancien code entre l'application de la
+migration (23:46:48) et le déploiement du correctif (00:04:29) : elles
+n'ont jamais reçu de `shop_id` et la migration, déjà passée, ne les a pas
+prises. Elles portent toutes un auteur, donc restent visibles. Le rattrapage
+se ferait par le script manuel, après validation.

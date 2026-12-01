@@ -33,6 +33,7 @@ Phases : **P1** fondations/interface · **P2** Jumia Connect · **P3** gestion c
 - **R3 Finances** : montants en **entiers + devise** ; taux de change **datés** ; dates **UTC** ; FCFA sans décime (entiers).
 - **R4 Sécurité** : secrets serveur ; **AES-256-GCM** pour les jetons ; **Zod** ; permissions **côté serveur** ; rate limiting ; cookies sécurisés ; en-têtes ; **audit** ; 2FA.
 - **R5 Budget** : rien de payant activé automatiquement ; comportement dégradé si quota atteint ; reprise possible ; exportable ; migration d'hébergeur sans réécrire le métier.
+- **R6 Données de production** : une migration qui **modifie des données existantes** (UPDATE/DELETE/INSERT/TRUNCATE sur des tables applicatives) ne doit **jamais** être livrée dans le dossier `drizzle/`, dont le contenu est appliqué **automatiquement à chaque démarrage**. Ces reprises de données vivent dans `drizzle/data/`, ne sont **jamais** appliquées automatiquement, et exigent la **validation explicite du propriétaire** avant d'être exécutées (script `scripts/apply-data-migration.mjs`, sur demande). Le garde-fou `src/lib/__tests__/data-migration-guard.test.ts` fait échouer la CI si la règle est contournée. Aucune suppression ni modification de données de production sans accord explicite du propriétaire.
 
 ## 4. Décisions techniques (Phase 0)
 
