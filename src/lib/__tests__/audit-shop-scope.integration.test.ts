@@ -29,6 +29,9 @@ describe.skipIf(!hasDb)("journal rattaché à la boutique (base réelle)", () =>
   const suffix = Date.now();
   let userId = "";
   let shopId = "";
+  // Boutiques éphémères créées puis supprimées par les tests : leurs traces
+  // survivent (shop_id NULL) et doivent être nettoyées explicitement.
+  const ephemShopIds: string[] = [];
 
   beforeAll(async () => {
     const db = getDb();
@@ -60,6 +63,11 @@ describe.skipIf(!hasDb)("journal rattaché à la boutique (base réelle)", () =>
     if (!userId) return;
     const db = getDb();
     await db.delete(schema.auditLogs).where(eq(schema.auditLogs.shopId, shopId));
+    // Les traces des boutiques éphémères ne sont plus rattachées (shop_id
+    // remis à NULL par la clé étrangère) : elles sont repérées par entité.
+    if (ephemShopIds.length > 0) {
+      await db.delete(schema.auditLogs).where(inArray(schema.auditLogs.entityId, ephemShopIds));
+    }
     // Les boutiques du test sont supprimées avant le compte : la clé
     // étrangère `owner_user_id` est en RESTRICT.
     await db.delete(schema.shops).where(eq(schema.shops.ownerUserId, userId));
@@ -91,9 +99,20 @@ describe.skipIf(!hasDb)("journal rattaché à la boutique (base réelle)", () =>
   });
 
   it("conserve l'entrée quand son auteur n'est plus membre de la boutique", async () => {
-    // L'auteur est retiré de la boutique : le filtrage par `user_id` ne
-    // ramène plus rien, seul le rattachement à la boutique le permet.
+    // Le cas réel : l'auteur **était** membre, il ne l'est plus. Le membre est
+    // d'abord réellement inscrit, puis retiré — sans lui, le test passerait
+    // pour une mauvaise raison (l'auteur n'a jamais été dans la boutique).
     const db = getDb();
+    await db.insert(schema.shopMembers).values({ shopId, userId, role: "accountant" });
+
+    const membership = await db
+      .select({ role: schema.shopMembers.role })
+      .from(schema.shopMembers)
+      .where(eq(schema.shopMembers.shopId, shopId));
+    expect(membership.length).toBe(1);
+
+    // L'auteur quitte la boutique : le filtrage par `user_id` ne ramène plus
+    // rien, seul le rattachement à la boutique le permet.
     await db.delete(schema.shopMembers).where(eq(schema.shopMembers.shopId, shopId));
 
     await audit({
@@ -132,6 +151,7 @@ describe.skipIf(!hasDb)("journal rattaché à la boutique (base réelle)", () =>
 
     const ephemId = shop2?.id ?? "";
     expect(ephemId).not.toBe("");
+    ephemShopIds.push(ephemId);
 
     await audit({
       action: "shop.updated",
