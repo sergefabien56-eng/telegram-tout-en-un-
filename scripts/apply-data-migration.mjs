@@ -136,14 +136,25 @@ try {
           where av.shop_id is null and a.shop_id is not null
           order by a.created_at`,
       );
+      // Lignes de la fenêtre restées sans boutique : elles ne sont PAS
+      // rattachables, leur boutique ayant disparu. Les deux règles sont
+      // comptées (entité = boutique, ou métadonnées nommant la boutique),
+      // sinon l'aperçu sous-estimerait les lignes non rattachables.
       const restants = await pool.query(
-        `select count(*)::int as n
+        `select
+            count(*) filter (where a.entity_type = 'shop')::int as regle_1,
+            count(*) filter (where a.entity_type <> 'shop'
+                               and (a.new_value->>'shopId') is not null)::int as regle_2
            from audit_logs a
            join _avant av on av.id = a.id
           where av.shop_id is null and a.shop_id is null
             and a.created_at >= '2026-11-30 23:55:00+00'
             and a.created_at <  '2026-12-01 00:05:30+00'
-            and a.entity_type = 'shop'`,
+            and ((a.entity_type = 'shop'
+                  and not exists (select 1 from shops s where s.id::text = a.entity_id))
+              or (a.entity_type <> 'shop'
+                  and (a.new_value->>'shopId') is not null
+                  and not exists (select 1 from shops s where s.id::text = (a.new_value->>'shopId'))))`,
       );
       console.log(`  lignes modifiées : ${modifiees.rows.length}`);
       for (const ligne of modifiees.rows) {
@@ -153,9 +164,15 @@ try {
             `shop_id=${ligne.shop_id}`,
         );
       }
-      if (restants.rows[0].n > 0) {
+      const r1 = restants.rows[0].regle_1 ?? 0;
+      const r2 = restants.rows[0].regle_2 ?? 0;
+      if (r1 + r2 > 0) {
         console.log(
-          `  lignes candidates restées sans boutique (boutique inexistante) : ${restants.rows[0].n}`,
+          `  lignes non rattachables (boutique purgée) : ${r1 + r2}` +
+            `  — règle 1 (entité = boutique) : ${r1} · règle 2 (métadonnées) : ${r2}`,
+        );
+        console.log(
+          "    elles restent sans boutique : la trace est conservée, la boutique n'existe plus.",
         );
       }
       const resultats = Array.isArray(applique) ? applique : [applique];

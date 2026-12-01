@@ -1508,6 +1508,11 @@ Fichier : `drizzle/data/001_rattrapage_cron_10_lignes.sql`
 Aperçu obtenu par `scripts/apply-data-migration.mjs … --dry-run`, qui exécute
 la reprise dans une transaction **annulée** et liste les lignes concernées.
 
+> **Correction de l'aperçu** : la première version du `--dry-run` ne
+> comptait que les lignes de la règle 1 (`entity_type = 'shop'`) et
+> affichait donc 17 au lieu de 19. Le bilan était juste, l'aperçu
+> sous-comptait. L'aperçu ventile désormais les deux règles.
+
 ### Ce qui se passe dans les autres cas
 
 | Cas                                        | Traitement                                                                                                                                                                                        |
@@ -1517,8 +1522,21 @@ la reprise dans une transaction **annulée** et liste les lignes concernées.
 | Métadonnées sans boutique                  | 41 lignes de la fenêtre (authentification, compte, thème) : aucune boutique ne s'y applique, elles restent sans rattachement                                                                      |
 | Métadonnées pointant une boutique disparue | 2 lignes : non rattachables, conservées                                                                                                                                                           |
 
-Bilan de la fenêtre (70 lignes sans boutique) : **10** rattachables,
-**19** non rattachables (boutique purgée), **41** sans boutique applicable.
+### Ventilation de la fenêtre (70 lignes sans boutique)
+
+| Catégorie                                                                    | Volume | Traitement              |
+| ---------------------------------------------------------------------------- | ------ | ----------------------- |
+| Rattachable — règle 1, l'entité **est** la boutique                          | **10** | visée par la reprise    |
+| Non rattachable — règle 1, boutique **purgée**                               | **17** | conservée sans boutique |
+| Non rattachable — règle 2, `metadata.shopId` désigne une boutique **purgée** | **2**  | conservée sans boutique |
+| Sans boutique applicable (authentification, compte, thème)                   | **41** | hors périmètre          |
+
+Les 2 lignes de la règle 2 sont des traces comptables du test E2E
+(`accounting.expense_created` à 23:55:52.699Z,
+`accounting.purchase_created` à 23:56:00.327Z) : leurs métadonnées nomment
+une boutique supprimée par le nettoyage du test. **Elles ne sont pas
+modifiées** — la reprise ne les touche pas, et aucune donnée comptable
+n'est altérée.
 
 ### Exécution
 
