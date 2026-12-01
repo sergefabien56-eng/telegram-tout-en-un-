@@ -1,0 +1,98 @@
+{
+  "migration": "001_rattrapage_cron_10_lignes.sql",
+  "releve_le": "2026-11-30",
+  "commentaire": "État attendu des 10 lignes avant application. Le script d'application compare l'état réel à ce manifeste et s'arrête sans rien modifier (code 4) si le nombre ou les lignes ne correspondent plus.",
+  "nombre_attendu": 10,
+  "lignes": [
+    {
+      "id": "462d4910-bf73-4d72-aa67-db2ba6b5fed8",
+      "action": "shop.orders_synced",
+      "entity_type": "shop",
+      "entity_id": "cd4ccd97-d357-4dec-9607-2cbf3164466c",
+      "created_at": "2026-11-30T23:56:51.126Z",
+      "boutique": "MaxiShopsCI",
+      "shop_id_attendu": "cd4ccd97-d357-4dec-9607-2cbf3164466c"
+    },
+    {
+      "id": "6ac10e3f-5826-4ded-899f-2f5974b1593d",
+      "action": "shop.orders_synced",
+      "entity_type": "shop",
+      "entity_id": "d32f7796-05f9-4b7e-bb92-bcfb983acfdf",
+      "created_at": "2026-11-30T23:56:51.432Z",
+      "boutique": "NKSF SHOP",
+      "shop_id_attendu": "d32f7796-05f9-4b7e-bb92-bcfb983acfdf"
+    },
+    {
+      "id": "88297ddf-f909-4720-bc91-0e41938a3d33",
+      "action": "shop.orders_synced",
+      "entity_type": "shop",
+      "entity_id": "cd4ccd97-d357-4dec-9607-2cbf3164466c",
+      "created_at": "2026-11-30T23:58:51.234Z",
+      "boutique": "MaxiShopsCI",
+      "shop_id_attendu": "cd4ccd97-d357-4dec-9607-2cbf3164466c"
+    },
+    {
+      "id": "7cfd5955-282f-4289-80de-6d23d7786f2a",
+      "action": "shop.orders_synced",
+      "entity_type": "shop",
+      "entity_id": "d32f7796-05f9-4b7e-bb92-bcfb983acfdf",
+      "created_at": "2026-11-30T23:58:51.540Z",
+      "boutique": "NKSF SHOP",
+      "shop_id_attendu": "d32f7796-05f9-4b7e-bb92-bcfb983acfdf"
+    },
+    {
+      "id": "dc37bc8e-cd9a-48d9-a200-f89ec63fa04f",
+      "action": "shop.orders_synced",
+      "entity_type": "shop",
+      "entity_id": "cd4ccd97-d357-4dec-9607-2cbf3164466c",
+      "created_at": "2026-12-01T00:00:51.327Z",
+      "boutique": "MaxiShopsCI",
+      "shop_id_attendu": "cd4ccd97-d357-4dec-9607-2cbf3164466c"
+    },
+    {
+      "id": "8bd7d920-3e36-4197-82fe-f125e4debdd1",
+      "action": "shop.orders_synced",
+      "entity_type": "shop",
+      "entity_id": "d32f7796-05f9-4b7e-bb92-bcfb983acfdf",
+      "created_at": "2026-12-01T00:00:51.527Z",
+      "boutique": "NKSF SHOP",
+      "shop_id_attendu": "d32f7796-05f9-4b7e-bb92-bcfb983acfdf"
+    },
+    {
+      "id": "1438283f-887e-462c-a91a-bdb1bae8e177",
+      "action": "shop.orders_synced",
+      "entity_type": "shop",
+      "entity_id": "d32f7796-05f9-4b7e-bb92-bcfb983acfdf",
+      "created_at": "2026-12-01T00:02:52.037Z",
+      "boutique": "NKSF SHOP",
+      "shop_id_attendu": "d32f7796-05f9-4b7e-bb92-bcfb983acfdf"
+    },
+    {
+      "id": "0404b465-9594-4b3b-a379-509f5e5036f9",
+      "action": "shop.orders_synced",
+      "entity_type": "shop",
+      "entity_id": "cd4ccd97-d357-4dec-9607-2cbf3164466c",
+      "created_at": "2026-12-01T00:02:52.227Z",
+      "boutique": "MaxiShopsCI",
+      "shop_id_attendu": "cd4ccd97-d357-4dec-9607-2cbf3164466c"
+    },
+    {
+      "id": "5cbc27a6-b442-4faa-803b-f59a07a5a482",
+      "action": "shop.orders_synced",
+      "entity_type": "shop",
+      "entity_id": "d32f7796-05f9-4b7e-bb92-bcfb983acfdf",
+      "created_at": "2026-12-01T00:04:51.181Z",
+      "boutique": "NKSF SHOP",
+      "shop_id_attendu": "d32f7796-05f9-4b7e-bb92-bcfb983acfdf"
+    },
+    {
+      "id": "44d5cd4d-9988-49e6-a25a-45faff017e8f",
+      "action": "shop.orders_synced",
+      "entity_type": "shop",
+      "entity_id": "cd4ccd97-d357-4dec-9607-2cbf3164466c",
+      "created_at": "2026-12-01T00:04:51.544Z",
+      "boutique": "MaxiShopsCI",
+      "shop_id_attendu": "cd4ccd97-d357-4dec-9607-2cbf3164466c"
+    }
+  ]
+}

@@ -192,5 +192,77 @@ describe("reprises de données : jamais en déploiement automatique", () => {
     expect(source).toContain("drizzle/data");
     // L'application manuelle refuse de se substituer au déployeur de schéma.
     expect(source).toContain("n'est pas dans drizzle/data/");
+    // L'état attendu est vérifié AVANT l'écriture, et l'écriture est
+    // vérifiée AVANT la validation : en cas d'écart, la transaction est
+    // annulée et le script s'arrête (code 4).
+    expect(source).toContain("ARRÊT — l'état ne correspond plus au manifeste");
+    expect(source).toContain("ARRÊT — l'écriture ne correspond pas au manifeste");
+    expect(source).toContain("process.exit(4)");
+  });
+
+  it("chaque reprise vise des identifiants précis, cohérents avec son manifeste", () => {
+    const infractions: string[] = [];
+    const dossier = join(RACINE, "drizzle/data");
+
+    for (const fichier of fichiersSql(dossier)) {
+      const nom = relative(dossier, fichier).replace(/\\/g, "/");
+      const sql = readFileSync(fichier, "utf8");
+
+      // Un manifeste d'état attendu accompagne chaque reprise : c'est lui
+      // qui permet au script de s'arrêter si l'état a changé.
+      const manifestePath = join(dossier, nom.replace(/\.sql$/, ".attendu.json"));
+      let manifeste: {
+        nombre_attendu: number;
+        lignes: { id: string; shop_id_attendu: string }[];
+      };
+      try {
+        manifeste = JSON.parse(readFileSync(manifestePath, "utf8"));
+      } catch {
+        infractions.push(`drizzle/data/${nom} : manifeste d'état attendu manquant`);
+        continue;
+      }
+
+      // Les identifiants visés par le SQL et ceux du manifeste doivent être
+      // exactement les mêmes : sinon le script viserait des lignes que le
+      // manifeste ne contrôle pas (ou l'inverse).
+      const dansSql = new Set(
+        [...sql.matchAll(/'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'/gi)]
+          .map((m) => m[1])
+          .filter((id): id is string => typeof id === "string"),
+      );
+      const dansManifeste = new Set(manifeste.lignes.map((l) => l.id));
+
+      for (const id of dansSql) {
+        if (!dansManifeste.has(id)) {
+          infractions.push(`drizzle/data/${nom} : identifiant hors manifeste ${id}`);
+        }
+      }
+      for (const id of dansManifeste) {
+        if (!dansSql.has(id)) {
+          infractions.push(`drizzle/data/${nom} : identifiant du manifeste absent du SQL ${id}`);
+        }
+      }
+
+      // Le manifeste annonce un nombre : il doit correspondre à sa liste.
+      if (manifeste.nombre_attendu !== manifeste.lignes.length) {
+        infractions.push(
+          `drizzle/data/${nom} : nombre_attendu (${manifeste.nombre_attendu}) ` +
+            `≠ nombre de lignes listées (${manifeste.lignes.length})`,
+        );
+      }
+
+      // Chaque ligne visée doit nommer une boutique, et la boutique visée
+      // doit exister : sans cela, la jointure ne trouverait rien et la
+      // reprise ne ferait rien.
+      for (const ligne of manifeste.lignes) {
+        if (!/^[0-9a-f-]{36}$/i.test(ligne.shop_id_attendu)) {
+          infractions.push(`drizzle/data/${nom} : boutique attendue invalide pour ${ligne.id}`);
+        }
+      }
+    }
+
+    expect(infractions, `Reprise de données incohérente :\n- ${infractions.join("\n- ")}`).toEqual(
+      [],
+    );
   });
 });

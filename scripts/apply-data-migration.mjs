@@ -80,6 +80,93 @@ try {
 const nom = basename(chemin);
 const empreinte = createHash("sha256").update(sql).digest("hex");
 
+/**
+ * Manifeste d'état attendu, placed à côté du SQL.
+ *
+ * Décrit les lignes que la reprise doit toucher, et leur état avant
+ * application. S'il est présent, il est une **condition d'exécution** :
+ * l'état réel est comparé au manifeste, et la reprise n'est appliquée que
+ * si tout correspond. Sinon le script s'arrête sans rien modifier.
+ */
+const manifestePath = chemin.replace(/\.sql$/, ".attendu.json");
+let attendu = null;
+try {
+  attendu = JSON.parse(readFileSync(manifestePath, "utf8"));
+} catch {
+  // Pas de manifeste : la reprise s'applique sans comparaison d'état.
+}
+
+/**
+ * Compare l'état réel au manifeste.
+ *
+ * @returns {{ ok: boolean, écarts: string[] }}
+ */
+function comparer(reelles, attendu_) {
+  const ecarts = [];
+  const attendues = new Map((attendu_.lignes ?? []).map((l) => [l.id, l]));
+
+  if (reelles.length !== attendu_.nombre_attendu) {
+    ecarts.push(
+      `nombre de lignes : ${reelles.length} trouvé(es) pour ${attendu_.nombre_attendu} attendue(s)`,
+    );
+  }
+
+  for (const ligne of attendues.values()) {
+    const reelle = reelles.find((r) => r.id === ligne.id);
+    if (!reelle) {
+      ecarts.push(`ligne absente : ${ligne.id} (${ligne.boutique}, ${ligne.created_at})`);
+      continue;
+    }
+    if ((reelle.shop_id ?? null) !== null) {
+      ecarts.push(
+        `ligne déjà rattachée : ${ligne.id} (shop_id=${reelle.shop_id}) — l'état attendu est shop_id IS NULL`,
+      );
+    }
+    if ((reelle.boutique_resolue ?? null) !== ligne.shop_id_attendu) {
+      ecarts.push(
+        `boutique cible inattendue pour ${ligne.id} : la jointure résout ` +
+          `${reelle.boutique_resolue ?? "(aucune)"} au lieu de ${ligne.shop_id_attendu}`,
+      );
+    }
+    if (reelle.action !== ligne.action) {
+      ecarts.push(`action modifiée : ${ligne.id} (${ligne.action} -> ${reelle.action})`);
+    }
+    if (reelle.entity_type !== ligne.entity_type) {
+      ecarts.push(
+        `type d'entité modifié : ${ligne.id} (${ligne.entity_type} -> ${reelle.entity_type})`,
+      );
+    }
+    if (reelle.entity_id !== ligne.entity_id) {
+      ecarts.push(`entité modifiée : ${ligne.id} (${ligne.entity_id} -> ${reelle.entity_id})`);
+    }
+    if (reelle.created_at !== ligne.created_at) {
+      ecarts.push(`horodatage modifié : ${ligne.id} (${ligne.created_at} -> ${reelle.created_at})`);
+    }
+  }
+
+  const inattendues = reelles.filter((r) => !attendues.has(r.id));
+  for (const ligne of inattendues) {
+    ecarts.push(`ligne non attendue : ${ligne.id} (${ligne.action})`);
+  }
+
+  return { ok: ecarts.length === 0, ecarts };
+}
+
+/** État actuel des lignes visées par le manifeste. */
+async function etatReel(attendues) {
+  const ids = attendues.map((l) => l.id);
+  const { rows } = await pool.query(
+    `select id::text, action, entity_type, entity_id::text, created_at, shop_id::text,
+            (select s.id::text from shops s where s.id::text = audit_logs.entity_id)
+              as boutique_resolue
+       from audit_logs
+      where id = any ($1::uuid[])
+      order by created_at`,
+    [ids],
+  );
+  return rows.map((r) => ({ ...r, created_at: r.created_at.toISOString() }));
+}
+
 const env = { ...process.env, ...lireEnv(join(racine, ".env.local")) };
 const url = env.DATABASE_URL_UNPOOLED ?? env.DATABASE_URL;
 if (!url) {
@@ -114,6 +201,24 @@ try {
   );
   console.log(`Reprise de données : ${nom}`);
   console.log(`  empreinte : ${empreinte.slice(0, 12)}`);
+
+  // ── Condition d'exécution : l'état réel doit correspondre au manifeste ──
+  if (attendu) {
+    const reelles = await etatReel(attendu.lignes ?? []);
+    const verdict = comparer(reelles, attendu);
+    console.log(
+      `  manifeste : ${attendu.nombre_attendu} ligne(s) attendue(s), ` +
+        `${reelles.length} trouvée(s)`,
+    );
+    if (!verdict.ok) {
+      console.error("\nARRÊT — l'état ne correspond plus au manifeste :");
+      for (const ecart of verdict.ecarts) console.error(`  - ${ecart}`);
+      console.error("\nAucune modification n'a été effectuée.");
+      console.error("Reprenez l'état réel, corrigez le manifeste, puis relancez la commande.");
+      process.exit(4);
+    }
+    console.log("  état conforme : les 10 lignes attendues sont présentes et inchangées.");
+  }
 
   if (dryRun) {
     // Aperçu réel : la reprise est exécutée dans une transaction, les
@@ -196,7 +301,60 @@ try {
 
   await pool.query("begin");
   try {
+    // Instantané des lignes sans boutique : permet de vérifier, après
+    // l'écriture, qu'aucune ligne hors manifeste n'a été touchée.
+    await pool.query(
+      `create temp table _avant as
+         select id, shop_id from audit_logs where shop_id is null`,
+    );
     await pool.query(sql);
+
+    if (attendu) {
+      // Contrôle APRÈS écriture, avant validation : les lignes modifiées
+      // doivent être exactement les lignes du manifeste, et chacune doit
+      // porter la boutique attendue.
+      const { rows: modifiees } = await pool.query(
+        `select a.id::text, a.action, a.entity_type, a.entity_id::text,
+                a.created_at, a.shop_id::text as shop_id
+           from audit_logs a
+           join _avant av on av.id = a.id
+          where av.shop_id is null and a.shop_id is not null
+          order by a.created_at`,
+      );
+      const ecarts = [];
+      const attendues = new Map((attendu.lignes ?? []).map((l) => [l.id, l]));
+      if (modifiees.length !== attendu.nombre_attendu) {
+        ecarts.push(
+          `lignes modifiées : ${modifiees.length} pour ${attendu.nombre_attendu} attendue(s)`,
+        );
+      }
+      for (const ligne of modifiees) {
+        const prevu = attendues.get(ligne.id);
+        if (!prevu) {
+          ecarts.push(`ligne modifiée hors manifeste : ${ligne.id}`);
+          continue;
+        }
+        if (ligne.shop_id !== prevu.shop_id_attendu) {
+          ecarts.push(
+            `boutique inattendue pour ${ligne.id} : ${ligne.shop_id} (attendu ${prevu.shop_id_attendu})`,
+          );
+        }
+      }
+      for (const prevu of attendues.values()) {
+        if (!modifiees.some((l) => l.id === prevu.id)) {
+          ecarts.push(`ligne attendue non modifiée : ${prevu.id}`);
+        }
+      }
+      if (ecarts.length > 0) {
+        console.error("\nARRÊT — l'écriture ne correspond pas au manifeste :");
+        for (const ecart of ecarts) console.error(`  - ${ecart}`);
+        console.error("\nTransaction annulée : aucune modification n'a été validée.");
+        await pool.query("rollback");
+        process.exit(4);
+      }
+      console.log(`  contrôle après écriture : ${modifiees.length} ligne(s), conforme.`);
+    }
+
     await pool.query("insert into drizzle_data_migrations (name, hash) values ($1, $2)", [
       nom,
       empreinte,

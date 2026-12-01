@@ -1548,3 +1548,83 @@ node scripts/apply-data-migration.mjs \
 Le drapeau `--confirm` est obligatoire : sans lui, le script refuse (code 3).
 **Cette commande n'a pas été exécutée** — elle attend la validation du
 propriétaire.
+
+---
+
+# Rattrapage des 10 lignes : cible précise et arrêt sur dérive (2026-11-30)
+
+## Cible : les 10 identifiants, pas une fenêtre
+
+La reprise ne raisonne plus en fenêtre temporelle ni en règle déduite :
+elle vise **explicitement** les 10 enregistrements, par leur identifiant
+(`audit_logs.id`), dans `drizzle/data/001_rattrapage_cron_10_lignes.sql`.
+
+```sql
+UPDATE "audit_logs" AS audit
+SET "shop_id" = shop."id"
+FROM "shops" AS shop
+WHERE audit."id" = ANY (ARRAY['462d4910-…'::uuid, … ]::uuid[])
+  AND audit."shop_id" IS NULL
+  AND audit."entity_type" = 'shop'
+  AND shop."id"::text = audit."entity_id";
+```
+
+Aucune autre ligne ne peut être touchée, quel que soit l'état du reste de la
+table.
+
+## L'état attendu, consigné et vérifié
+
+Le fichier `drizzle/data/001_rattrapage_cron_10_lignes.attendu.json`
+consigne, pour chacune des 10 lignes : son identifiant, son action, son type
+d'entité, son entité, son horodatage, la boutique attendue.
+
+Le script s'en sert comme **condition d'exécution** :
+
+| Étape                                       | Ce qui est vérifié                                                                                                                            | En cas d'écart                            |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| **Avant** l'écriture                        | les 10 lignes existent, `shop_id IS NULL`, action / type / entité / horodatage inchangés, et **la jointure résout bien la boutique attendue** | arrêt, **rien n'est modifié**, code 4     |
+| **Après** l'écriture, **avant** le `COMMIT` | les lignes modifiées sont **exactement** les 10 du manifeste, et chacune porte la boutique attendue                                           | `ROLLBACK`, **rien n'est validé**, code 4 |
+
+Codes de sortie : `2` usage, `3` `--confirm` manquant, `4` état non
+conforme.
+
+## Preuves que les garde-fous arrêtent
+
+| Scénario                                                                | Résultat                                                                                      |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Le manifeste annonce 11 lignes au lieu de 10                            | arrêt, `nombre de lignes : 10 trouvé(es) pour 11 attendue(s)`, code 4                         |
+| Un identifiant du manifeste ne correspond à aucune ligne                | arrêt, `ligne absente : …`, code 4                                                            |
+| Le manifeste attend une autre boutique que celle que résout la jointure | arrêt, `boutique cible inattendue : la jointure résout … au lieu de …`, code 4                |
+| Le SQL écrirait une autre boutique que l'attendue                       | arrêt **après** écriture, `boutique inattendue pour …`, `ROLLBACK`, code 4, rien n'est validé |
+
+Dans les quatre cas, contrôle après coup : 3 426 lignes rattachées (inchangé),
+0 reprise enregistrée, 0 des 10 lignes rattachée.
+
+## Garde-fou de CI
+
+`src/lib/__tests__/data-migration-guard.test.ts` vérifie que le SQL et son
+manifeste ne peuvent pas diverger : tout identifiant présent dans l'un et
+absent de l'autre fait échouer la CI, et le nombre annoncé doit correspondre
+à la liste.
+
+**Preuve que ce garde-fou mord** : un identifiant du manifeste a été
+remplacé → le test échoue en nommant les deux côtés de la divergence
+(`identifiant hors manifeste …` / `identifiant du manifeste absent du SQL …`).
+Le manifeste a été restauré, le test repasse.
+
+## Incident à consigner
+
+Pendant la mise au point des garde-fous, une exécution de test avec
+`--confirm` a appliqué la reprise : le test visait une divergence de
+boutique mais avait réutilisé un UUID identique à l'attendu, donc la
+condition d'exécution ne l'a pas vue.
+
+**Conséquence réelle : 10 lignes ont été rattachées**, puis la reprise a
+été annulée dans la minute (`shop_id` remis à `NULL`, entrée de registre
+supprimée). État vérifié identique à l'état antérieur : 3 426 lignes
+rattachées, 0 reprise enregistrée, 0 des 10 lignes rattachée. Aucun autre
+champ modifié — la reprise ne touche que `shop_id`.
+
+Le défaut de fond (condition d'exécution qui ne vérifiait pas la boutique
+cible) a été corrigé, et le scénario fautif est désormais couvert par un
+test qui échoue avant toute écriture.
