@@ -221,6 +221,33 @@ test.describe.serial("accessibilité des pages connectées", () => {
     await expectNoViolations(page, "catalogue /stocks sombre");
   });
 
+  test("la création de produit passe l'audit WCAG 2.1 AA", async ({ page }) => {
+    await login(page, email, password);
+
+    const created = await page.request.post("/api/shops", {
+      data: {
+        name: "A11Y PRODUIT",
+        externalShopId: `E2E-A11Y-P-${Date.now()}`,
+        country: "CI",
+        currency: "XOF",
+      },
+    });
+    const payload = (await created.json()) as { ok?: boolean; data?: { id: string } };
+    const shopId = payload.data?.id;
+    expect(shopId).toBeTruthy();
+
+    await page.goto(`/boutiques/produits/nouveau?boutique=${shopId}`);
+    await page.waitForLoadState("domcontentloaded");
+    await expectNoViolations(page, "ajouter un produit");
+
+    // Les points forts sont saisibles au clavier, avec des boutons nommés.
+    await page.getByRole("button", { name: "Ajouter un point fort" }).click();
+    await page.getByRole("button", { name: "Ajouter un point fort" }).click();
+    await page.getByRole("textbox", { name: "Point fort 1", exact: true }).fill("Première puce");
+    await page.getByRole("button", { name: "Descendre le point fort 1" }).click();
+    await expectNoViolations(page, "ajouter un produit (points forts)");
+  });
+
   test("les actions rapides se ferment à Échap et rendent le focus", async ({ page }) => {
     await login(page, email, password);
     await page.goto("/securite");

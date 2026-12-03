@@ -1,8 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Package, RefreshCw, Search, Send, TriangleAlert } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Package,
+  Plus,
+  RefreshCw,
+  Search,
+  Send,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
 import { MimiProductAssistant } from "@/components/mimi-product-assistant";
+import {
+  ATTRIBUT_POINTS_FORTS,
+  aideDe,
+  estObligatoirePourLaFiche as exigeDansLaFiche,
+  libelleDe,
+} from "@/lib/product-fields";
+import { controlerFiche, ordonnerAttributs } from "@/lib/product-preparation";
 
 type Shop = {
   id: string;
@@ -24,6 +41,8 @@ type Attribute = {
   sid: string;
   name: string;
   description: string | null;
+  /** Type Jumia : 0 texte · 1 zone de texte · 3 multi-sélection · 4 sélection… */
+  type: number | null;
   mandatory: boolean;
   variation: boolean;
   options: { name: string; default: boolean }[];
@@ -61,24 +80,10 @@ type Proposal = {
 };
 
 /**
- * Champs conseillés par le cahier des charges, reliés aux **noms d'attributs
- * Jumia réels** relevés sur les produits des boutiques (pas une liste
- * supposée : ce sont les noms que Jumia attend).
+ * Les champs affichés ne sont **pas** une liste supposée : ils sont dérivés
+ * de l'ensemble d'attributs réellement renvoyé par Jumia pour la catégorie
+ * choisie. Voir `src/lib/product-fields.ts`.
  */
-const CHAMPS_CONSEILLES = [
-  { name: "color", label: "Couleur", aide: "Teinte dominante du produit." },
-  { name: "product_weight", label: "Poids", aide: "Poids du produit (unité : kg ou g)." },
-  {
-    name: "main_material",
-    label: "Matériau principal",
-    aide: "Matière dominante. À ne renseigner que si elle est connue.",
-  },
-  {
-    name: "package_content",
-    label: "Contenu du pack",
-    aide: "Ce que contient l’emballage (liste, en toutes lettres).",
-  },
-];
 
 /** Marques « sans marque » reconnues officiellement par Jumia. */
 const MARQUES_OFFICIELLES = [
@@ -111,6 +116,8 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
   const [name, setName] = useState("");
   const [sellerSku, setSellerSku] = useState("");
   const [description, setDescription] = useState("");
+  /** Points forts, saisis comme puces (l'ordre compte : ils sont réordonnables). */
+  const [pointsForts, setPointsForts] = useState<string[]>([]);
   const [price, setPrice] = useState("");
   const [currency, setCurrency] = useState("XOF");
   const [stock, setStock] = useState("0");
@@ -330,6 +337,7 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
           currency,
           stock: Number(stock),
           imageUrl,
+          pointsForts: pointsForts.filter((puce) => puce.trim() !== ""),
           attributes: Object.entries(attributeValues)
             .filter(([, value]) => value.trim() !== "")
             .map(([key, value]) => ({ name: key, value })),
@@ -351,6 +359,7 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
       setName("");
       setSellerSku("");
       setDescription("");
+      setPointsForts([]);
       setImageUrl("");
       setImageAttribution(null);
       setPropositionsAValider([]);
@@ -388,28 +397,41 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
   /* Rendu                                                                   */
   /* ---------------------------------------------------------------------- */
 
-  const attributsObligatoires = attributes.filter((attribute) => attribute.mandatory);
-  const champsPresents = CHAMPS_CONSEILLES.filter((champ) =>
-    attributes.some((attribute) => attribute.name === champ.name),
-  );
-  const autresObligatoires = attributsObligatoires.filter(
-    (attribute) => !CHAMPS_CONSEILLES.some((champ) => champ.name === attribute.name),
+  // Les attributs affichés, dans l'ordre d'usage, **dérivés du référentiel
+  // réel** de la catégorie : aucun champ n'est supposé présent.
+  const attributsAffiches = useMemo(() => ordonnerAttributs(attributes), [attributes]);
+
+  // Les points forts sont un attribut Jumia à part entière : ils ne sont pas
+  // saisis dans la grille d'attributs, mais dans leur propre bloc.
+  const attributsHorsPointsForts = attributsAffiches.filter(
+    (attribute) => attribute.name !== ATTRIBUT_POINTS_FORTS,
   );
 
-  const champsManquants = attributsObligatoires.filter(
-    (attribute) => (attributeValues[attribute.name] ?? "").trim() === "",
+  /** Jumia exige-t-il les points forts pour cette catégorie ? */
+  const categorieExigePointsForts = attributes.some(
+    (attribute) => attribute.name === ATTRIBUT_POINTS_FORTS && attribute.mandatory,
   );
+
+  // Contrôle complet, avec **les mêmes règles** que le serveur : ce que
+  // l'écran annonce est exactement ce qui sera vérifié à l'envoi.
+  const problemes = useMemo(
+    () =>
+      controlerFiche({
+        attributes,
+        fiche: { name, description, pointsForts, attributeValues },
+      }),
+    [attributes, name, description, pointsForts, attributeValues],
+  );
+
   const validationsManquantes = propositionsAValider.filter((row) => validees[row.field] !== true);
 
   const complet = Boolean(
     boutique &&
     category &&
-    name.trim() &&
     sellerSku.trim() &&
-    description.trim() &&
     Number(price) > 0 &&
     imageUrl.trim() &&
-    champsManquants.length === 0 &&
+    problemes.length === 0 &&
     validationsManquantes.length === 0 &&
     confirmation,
   );
@@ -676,7 +698,96 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
               rows={4}
               className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
             />
+            <span className="mt-1 block text-[11px] text-muted">
+              Au moins 50 caractères pour un bon score de contenu.
+            </span>
           </label>
+
+          {/* Points forts : puces éditables et réordonnables. Jumia les exige
+              comme attribut `short_description`, en liste HTML. */}
+          <div className="sm:col-span-2">
+            <p className="text-xs font-medium text-muted">
+              Points forts
+              {categorieExigePointsForts ? " (obligatoire)" : ""}
+            </p>
+            <p className="mt-1 text-[11px] text-muted">
+              Au moins 4 puces. Décrivez ce qui est visible et vérifiable : un point fort affirmatif
+              se vérifie sur la fiche.
+            </p>
+            <ul className="mt-2 space-y-2">
+              {pointsForts.map((puce, index) => (
+                <li key={index} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={puce}
+                    aria-label={`Point fort ${index + 1}`}
+                    onChange={(event) =>
+                      setPointsForts((prev) =>
+                        prev.map((valeur, position) =>
+                          position === index ? event.target.value : valeur,
+                        ),
+                      )
+                    }
+                    className="focusable min-w-0 flex-1 rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPointsForts((prev) => {
+                        const suivant = [...prev];
+                        const avant = suivant[index - 1];
+                        if (avant === undefined) return prev;
+                        suivant[index - 1] = suivant[index] as string;
+                        suivant[index] = avant;
+                        return suivant;
+                      })
+                    }
+                    disabled={index === 0}
+                    aria-label={`Monter le point fort ${index + 1}`}
+                    className="focusable rounded-lg border border-border p-2 text-night hover:bg-surface disabled:opacity-40"
+                  >
+                    <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPointsForts((prev) => {
+                        const suivant = [...prev];
+                        const apres = suivant[index + 1];
+                        if (apres === undefined) return prev;
+                        suivant[index + 1] = suivant[index] as string;
+                        suivant[index] = apres;
+                        return suivant;
+                      })
+                    }
+                    disabled={index === pointsForts.length - 1}
+                    aria-label={`Descendre le point fort ${index + 1}`}
+                    className="focusable rounded-lg border border-border p-2 text-night hover:bg-surface disabled:opacity-40"
+                  >
+                    <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPointsForts((prev) => prev.filter((_, position) => position !== index))
+                    }
+                    aria-label={`Supprimer le point fort ${index + 1}`}
+                    className="focusable rounded-lg border border-border p-2 text-danger hover:bg-surface"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() => setPointsForts((prev) => [...prev, ""])}
+              className="focusable mt-2 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-medium text-night hover:bg-surface"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Ajouter un point fort
+            </button>
+          </div>
         </div>
       </section>
 
@@ -686,76 +797,80 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
             5 · Attributs exigés par « {category.name} »
           </h2>
           <p className="mt-1 text-xs text-muted">
-            {attributsObligatoires.length > 0
-              ? `${attributsObligatoires.length} attribut(s) obligatoire(s) selon Jumia pour cette catégorie.`
-              : "Aucun attribut obligatoire signalé par Jumia pour cette catégorie."}{" "}
-            L&apos;ensemble d&apos;attributs provient de l&apos;API Vendor Center.
+            {(() => {
+              const obligatoires = attributsAffiches.filter(
+                (attribute) => attribute.mandatory,
+              ).length;
+              return obligatoires > 0
+                ? `${obligatoires} attribut(s) obligatoire(s) selon Jumia pour cette catégorie.`
+                : "Aucun attribut obligatoire signalé par Jumia pour cette catégorie.";
+            })()}{" "}
+            L&apos;ensemble d&apos;attributs provient de l&apos;API Vendor Center ; les champs
+            affichés sont ceux que Jumia attend réellement.
           </p>
 
-          {champsPresents.length > 0 ? (
+          {attributsHorsPointsForts.length > 0 ? (
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {champsPresents.map((champ) => {
-                const attribute = attributes.find((row) => row.name === champ.name);
+              {attributsHorsPointsForts.map((attribute) => {
+                const valeur = attributeValues[attribute.name] ?? "";
+                const obligatoire = attribute.mandatory;
+                const exigeParApplication = !attribute.mandatory && exigeDansLaFiche(attribute);
+                const listeFermee = attribute.options.length > 0;
+                const aide = aideDe(attribute);
                 return (
-                  <label key={champ.name} className="block text-xs font-medium text-muted">
-                    {champ.label}
-                    {attribute?.mandatory ? " (obligatoire)" : ""}
-                    <input
-                      type="text"
-                      value={attributeValues[champ.name] ?? ""}
-                      onChange={(event) =>
-                        setAttributeValues((prev) => ({
-                          ...prev,
-                          [champ.name]: event.target.value,
-                        }))
-                      }
-                      className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
-                    />
-                    <span className="mt-1 block text-[11px] text-muted">{champ.aide}</span>
+                  <label key={attribute.name} className="block text-xs font-medium text-muted">
+                    {libelleDe(attribute)}
+                    {obligatoire ? " (obligatoire)" : ""}
+                    {exigeParApplication ? " (exigé par l’application)" : ""}
+                    {listeFermee ? (
+                      <select
+                        value={valeur}
+                        onChange={(event) =>
+                          setAttributeValues((prev) => ({
+                            ...prev,
+                            [attribute.name]: event.target.value,
+                          }))
+                        }
+                        className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                      >
+                        <option value="">Choisir…</option>
+                        {attribute.options.map((option) => (
+                          <option key={option.name} value={option.name}>
+                            {option.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : attribute.type === 1 ? (
+                      <textarea
+                        value={valeur}
+                        onChange={(event) =>
+                          setAttributeValues((prev) => ({
+                            ...prev,
+                            [attribute.name]: event.target.value,
+                          }))
+                        }
+                        rows={3}
+                        className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        value={valeur}
+                        onChange={(event) =>
+                          setAttributeValues((prev) => ({
+                            ...prev,
+                            [attribute.name]: event.target.value,
+                          }))
+                        }
+                        className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                      />
+                    )}
+                    {aide ? (
+                      <span className="mt-1 block text-[11px] text-muted">{aide}</span>
+                    ) : null}
                   </label>
                 );
               })}
-            </div>
-          ) : null}
-
-          {autresObligatoires.length > 0 ? (
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {autresObligatoires.map((attribute) => (
-                <label key={attribute.name} className="block text-xs font-medium text-muted">
-                  {attribute.name} (obligatoire)
-                  {attribute.options.length > 0 ? (
-                    <select
-                      value={attributeValues[attribute.name] ?? ""}
-                      onChange={(event) =>
-                        setAttributeValues((prev) => ({
-                          ...prev,
-                          [attribute.name]: event.target.value,
-                        }))
-                      }
-                      className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
-                    >
-                      <option value="">Choisir…</option>
-                      {attribute.options.map((option) => (
-                        <option key={option.name} value={option.name}>
-                          {option.name}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="text"
-                      value={attributeValues[attribute.name] ?? ""}
-                      onChange={(event) =>
-                        setAttributeValues((prev) => ({
-                          ...prev,
-                          [attribute.name]: event.target.value,
-                        }))
-                      }
-                      className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
-                    />
-                  )}
-                </label>
-              ))}
             </div>
           ) : null}
 
@@ -831,7 +946,26 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
               {Object.values(attributeValues).filter((value) => value.trim() !== "").length}
             </dd>
           </div>
+          <div>
+            <dt className="text-xs text-muted">Points forts</dt>
+            <dd className="text-night">
+              {pointsForts.filter((puce) => puce.trim() !== "").length}
+            </dd>
+          </div>
         </dl>
+
+        {problemes.length > 0 ? (
+          <div className="mt-4 rounded-lg border border-danger/40 bg-danger/5 p-4">
+            <p className="text-sm font-semibold text-night">Ce qui manque pour envoyer</p>
+            <ul className="mt-2 space-y-1">
+              {problemes.map((probleme) => (
+                <li key={probleme.champ} className="text-xs text-muted">
+                  <strong className="text-night">{probleme.label}</strong> — {probleme.raison}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
         {imageUrl ? (
           <div className="mt-4">
@@ -877,8 +1011,8 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
             Renseignez la boutique, la catégorie, le nom, le SKU, la description, le prix,
             l&apos;image principale et les attributs obligatoires, puis confirmez la fiche pour
             pouvoir envoyer.
-            {champsManquants.length > 0
-              ? ` Attributs manquants : ${champsManquants.map((row) => row.name).join(", ")}.`
+            {problemes.length > 0
+              ? ` À corriger : ${problemes.map((row) => row.label).join(", ")}.`
               : ""}
             {validationsManquantes.length > 0
               ? ` Vérifications humaines restantes : ${validationsManquantes

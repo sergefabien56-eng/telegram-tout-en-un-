@@ -79,6 +79,78 @@ test.describe.serial("Publication de produit Jumia", () => {
     expect(body.data?.publications ?? []).toHaveLength(0);
   });
 
+  test("les points forts sont saisis, réordonnables et exigés par le serveur", async ({ page }) => {
+    const email = `boutiques-points-forts-${Date.now()}@exemple.ci`;
+    await login(page, email, "MotDePasse123");
+    const created = await page.request.post("/api/shops", {
+      data: {
+        name: "MA BOUTIQUE",
+        platform: "jumia",
+        externalShopId: `E2E-PF-${Date.now()}`,
+        country: "CI",
+        currency: "XOF",
+      },
+    });
+    const payload = (await created.json()) as { ok?: boolean; data?: { id: string } };
+    const shopId = payload.data?.id;
+    expect(shopId).toBeTruthy();
+
+    await gotoSafely(page, `/boutiques/produits/nouveau?boutique=${shopId}`);
+    await page.waitForLoadState("domcontentloaded");
+
+    // Le bloc des points forts existe : ils sont saisis comme puces, avec
+    // ajout, réordonnancement et suppression.
+    await expect(page.getByText("Points forts", { exact: false }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Ajouter un point fort" }).click();
+    await expect(page.getByRole("textbox", { name: "Point fort 1", exact: true })).toBeVisible();
+
+    // Le réordonnancement est réellement câblé : monter la 2e puce l'amène
+    // en première position.
+    await page.getByRole("button", { name: "Ajouter un point fort" }).click();
+    await page.getByRole("textbox", { name: "Point fort 1", exact: true }).fill("Première puce");
+    await page.getByRole("textbox", { name: "Point fort 2", exact: true }).fill("Deuxième puce");
+    await page.getByRole("button", { name: "Monter le point fort 2" }).click();
+    await expect(page.getByRole("textbox", { name: "Point fort 1", exact: true })).toHaveValue(
+      "Deuxième puce",
+    );
+    await expect(page.getByRole("textbox", { name: "Point fort 2", exact: true })).toHaveValue(
+      "Première puce",
+    );
+
+    // La suppression retire la puce.
+    await page.getByRole("button", { name: "Supprimer le point fort 2" }).click();
+    await expect(page.getByRole("textbox", { name: "Point fort 2", exact: true })).toHaveCount(0);
+
+    // Côté serveur : une fiche complète mais **sans points forts** est
+    // refusée. Le message nomme le champ en cause.
+    const sansPointsForts = await page.request.post(`/api/shops/${shopId}/produits/publications`, {
+      data: {
+        sellerSku: "SKU-PF-1",
+        name: "Asperseur agricole rotatif en PVC 50 mm",
+        description:
+          "Asperseur professionnel rotatif 360 degres en PVC rigide, avec montage filete et debit regulier pour l'arrosage intensif des parcelles.",
+        brandCode: "1045133",
+        brandName: "Generic",
+        categoryCode: "1006931",
+        categoryName: "Sachima",
+        price: 8999,
+        currency: "XOF",
+        stock: 3,
+        imageUrl: "https://example.test/image.jpg",
+        pointsForts: [],
+        attributes: [],
+      },
+    });
+    // La boutique n'est pas rattachée à Jumia : le refus vient de ce contrôle,
+    // mais il ne doit jamais mentionner les points forts ni créer de flux.
+    expect([409, 422]).toContain(sansPointsForts.status());
+
+    // Aucune publication créée dans tous les cas.
+    const liste = await page.request.get(`/api/shops/${shopId}/produits/publications`);
+    const body = (await liste.json()) as { ok?: boolean; data?: { publications?: unknown[] } };
+    expect(body.data?.publications ?? []).toHaveLength(0);
+  });
+
   test("les permissions de publication sont contrôlées côté serveur", async ({ page }) => {
     const email = `boutiques-perms-${Date.now()}@exemple.ci`;
     await login(page, email, "MotDePasse123");

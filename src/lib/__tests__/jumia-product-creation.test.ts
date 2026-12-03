@@ -156,6 +156,7 @@ describe("charge utile du flux de création", () => {
     currency: "XOF",
     stock: 12,
     imageUrl: "https://example.test/image.jpg",
+    pointsForts: ["Rotatif 360°", "Ø 50 mm", "PVC rigide", "Montage fileté"],
     attributes: [{ name: "main_material", value: "PVC" }],
   };
 

@@ -5,11 +5,8 @@ import { fail, ok, requestIp, requestUserAgent } from "@/lib/http";
 import { getSessionUser } from "@/lib/session";
 import { getShopAccess } from "@/lib/permissions";
 import { businessClientCodeForShop } from "@/lib/jumia/accounts";
-import {
-  fetchAttributeSet,
-  productCreationSchema,
-  validateAgainstAttributeSet,
-} from "@/lib/jumia/catalog-referentiel";
+import { fetchAttributeSet, productCreationSchema } from "@/lib/jumia/catalog-referentiel";
+import { construireAttributsEnvoi, controlerFiche } from "@/lib/product-preparation";
 import { buildCreateFeedPayload, submitProductCreation } from "@/lib/jumia/product-feed";
 import {
   createPublication,
@@ -141,29 +138,45 @@ export async function POST(request: Request, { params }: Params) {
     return fail(502, error instanceof Error ? error.message : "Lecture des attributs impossible.");
   }
 
-  const controle = validateAgainstAttributeSet({
+  // Contrôle complet de la fiche : forme, puis attributs réellement exigés
+  // par la catégorie. Les mêmes règles que le formulaire (voir
+  // `src/lib/product-fields.ts`) : le serveur ne peut pas valider moins que
+  // ce que l'écran a promis.
+  const problemes = controlerFiche({
     attributes,
-    values: input.attributes,
+    fiche: {
+      name: input.name,
+      description: input.description,
+      pointsForts: input.pointsForts,
+      attributeValues: Object.fromEntries(input.attributes.map((row) => [row.name, row.value])),
+    },
   });
-  if (controle.missing.length > 0) {
+  if (problemes.length > 0) {
     return fail(
       422,
-      `Attributs obligatoires manquants pour cette catégorie : ${controle.missing
-        .map((attribute) => attribute.name)
-        .join(", ")}.`,
+      `Fiche incomplète : ${problemes
+        .map((probleme) => `${probleme.label} — ${probleme.raison}`)
+        .join(" · ")}`,
+      problemes.map((probleme) => `${probleme.label} : ${probleme.raison}`),
     );
   }
-  if (controle.invalid.length > 0) {
-    return fail(
-      422,
-      `Valeur d'attribut refusée : ${controle.invalid[0]?.attribute.name} — ${controle.invalid[0]?.reason}`,
-    );
-  }
+
+  // Les attributs réellement envoyés : champs dédiés injectés, points forts
+  // convertis en liste HTML, valeurs vides retirées.
+  const attributsEnvoi = construireAttributsEnvoi({
+    attributes,
+    fiche: {
+      name: input.name,
+      description: input.description,
+      pointsForts: input.pointsForts,
+      attributeValues: Object.fromEntries(input.attributes.map((row) => [row.name, row.value])),
+    },
+  });
 
   const businessClientCode = await businessClientCodeForShop(id);
   const payload = buildCreateFeedPayload({
     shopId: shop.remoteShopId,
-    product: input,
+    product: { ...input, attributes: attributsEnvoi },
     businessClientCode,
   });
 

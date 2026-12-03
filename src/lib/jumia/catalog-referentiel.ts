@@ -388,6 +388,8 @@ export const productCreationSchema = z.object({
   currency: z.string().trim().min(2).max(8),
   stock: z.number().int().min(0, "Le stock ne peut pas être négatif."),
   imageUrl: z.string().trim().url("L'adresse de l'image principale est invalide."),
+  /** Points forts, saisis comme puces puis convertis en liste HTML. */
+  pointsForts: z.array(z.string().trim().max(500)).max(20).default([]),
   attributes: z
     .array(z.object({ name: z.string().trim().min(1), value: z.string().trim() }))
     .default([]),

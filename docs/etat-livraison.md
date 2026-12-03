@@ -1,5 +1,46 @@
 # État de livraison — 25/11/2026
 
+## Lot 0 — « Ajouter un produit » : publication débloquée (22/11/2026)
+
+Un audit préalable complet a été conduit avant toute ligne de code : il est consigné dans
+`docs/audit-ajouter-un-produit.md`. Décision du propriétaire : **durcir au-delà de l'exigence de
+l'API** — couleur, poids, matériau principal et contenu du pack sont exigés par l'application,
+même quand Jumia les laisse facultatifs.
+
+### Le blocage corrigé
+
+L'API Jumia exige `short_description` (les **points forts**) dans 18 catégories relevées sur 18.
+Le formulaire ne l'envoyait jamais, et `name` / `description` — obligatoires côté plateforme —
+étaient saisis dans des champs dédiés sans jamais entrer dans `attributes[]`. La validation
+serveur déclarait donc ces trois attributs manquants et **refusait toute publication** (422).
+
+Vérifié par lecture réelle de l'API (18 ensembles d'attributs lus, 0 erreur) puis par test :
+une fiche complète ne présente plus **aucun** problème, et `name`, `description` et
+`short_description` figurent bien dans `attributes[]`.
+
+### Ce qui a été fait
+
+| Élément                          | Détail                                                                                                                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/lib/product-fields.ts`      | Règles de contenu **partagées client/serveur** : obligation (plateforme + durcissement), listes fermées, seuils de forme (nom 15–70, description ≥ 50, ≥ 4 points forts) |
+| `src/lib/product-preparation.ts` | Construction de la charge utile : injection des champs dédiés, conversion des points forts en `<ul><li>`, retrait des valeurs vides                                      |
+| Points forts                     | Saisie comme **puces éditables, réordonnables et supprimables** ; HTML échappé (aucune injection possible depuis une saisie)                                             |
+| Champs affichés                  | Dérivés du **référentiel réel** de la catégorie : plus de liste supposée ; les listes fermées Jumia (`color_family`, `material_family`) sont proposées en select         |
+| Serveur                          | Contrôle avec les **mêmes règles** que l'écran ; le message nomme chaque champ manquant                                                                                  |
+| Erreurs                          | Le bouton d'envoi reste désactivé tant que la fiche est incomplète ; le bloc « Ce qui manque pour envoyer » liste les champs fautifs                                     |
+
+**Aucune publication Jumia n'a été déclenchée.** `product_publications` reste à **0 ligne**.
+
+### Tests
+
+- `src/lib/__tests__/product-fields.test.ts` — **28 tests** nouveaux (règles, durcissement, points
+  forts, échappement HTML, charge utile).
+- `e2e/publication-produit-jumia.spec.ts` — scénario ajouté : saisie, réordonnancement et
+  suppression des points forts, refus serveur sans les points forts, aucune publication créée.
+- `e2e/accessibilite.spec.ts` — la page « Ajouter un produit » est désormais auditée
+  (elle ne l'était pas) : **WCAG 2.1 AA sans violation**.
+- Suite complète : **551 réussis / 7 ignorés**, 0 échec ; typecheck, lint et build verts.
+
 ## Ce qui est livré et en production
 
 | Lot                                     | Commit    | CI    | Déploiement |
@@ -22,12 +63,13 @@ pointe vers `/boutiques/produits/nouveau`, qui n'existait qu'à partir du premie
 
 | Suite                      | Commande                             | Résultat                                  |
 | -------------------------- | ------------------------------------ | ----------------------------------------- |
-| Unitaires + intégration    | `npm test`                           | **335 réussis / 2 ignorés** (49 fichiers) |
-| End-to-end (suite entière) | `npx playwright test`                | **76 réussis / 0 échec**                  |
+| Unitaires + intégration    | `npm test`                           | **551 réussis / 7 ignorés** (72 fichiers) |
+| End-to-end (suite entière) | `npx playwright test`                | **131 réussis / 0 échec**                 |
 | Statique                   | `npm run typecheck` · `npm run lint` | verts                                     |
 
 Répartition E2E : `e2e/boutiques-platesformes.spec.ts` (2 scénarios de navigation/cartes) ·
-`e2e/publication-produit-jumia.spec.ts` (3 scénarios de publication).
+`e2e/publication-produit-jumia.spec.ts` (4 scénarios de publication) ·
+`e2e/accessibilite.spec.ts` (la page « Ajouter un produit » est désormais auditée).
 
 ## Base de données
 
