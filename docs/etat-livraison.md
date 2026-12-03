@@ -41,6 +41,11 @@ une fiche complète ne présente plus **aucun** problème, et `name`, `descripti
   (elle ne l'était pas) : **WCAG 2.1 AA sans violation**.
 - Suite complète : **551 réussis / 7 ignorés**, 0 échec ; typecheck, lint et build verts.
 
+### Déploiement
+
+Commit `c13af38` poussé : CI verte, déploiement Render effectué, smoke production **30/30**.
+`/api/health` publie bien `c13af38`.
+
 ## Ce qui est livré et en production
 
 | Lot                                     | Commit    | CI    | Déploiement |
