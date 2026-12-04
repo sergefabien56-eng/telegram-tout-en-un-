@@ -30,6 +30,17 @@ import {
   type ImageFiche,
 } from "@/lib/product-images-rules";
 import { controlerFiche, ordonnerAttributs } from "@/lib/product-preparation";
+import {
+  VARIANTES_NOMBRE_MAX,
+  ajouterVariante,
+  controlerVariantes,
+  detecterAttributVariation,
+  deplacerVariante,
+  ligneVarianteVide,
+  normaliserVariantes,
+  retirerVariante,
+  type VarianteLigne,
+} from "@/lib/product-variants";
 
 type Shop = {
   id: string;
@@ -124,13 +135,17 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
   const [brandName, setBrandName] = useState("Generic");
 
   const [name, setName] = useState("");
-  const [sellerSku, setSellerSku] = useState("");
+  /**
+   * Lignes de variantes : la **première** est la fiche mère, les suivantes
+   * ses variantes. Jumia regroupe les fiches d'un ensemble sous le SKU de
+   * la première (« fill this field with the SellerSKU of the first
+   * product »).
+   */
+  const [variantes, setVariantes] = useState<VarianteLigne[]>([ligneVarianteVide()]);
   const [description, setDescription] = useState("");
   /** Points forts, saisis comme puces (l'ordre compte : ils sont réordonnables). */
   const [pointsForts, setPointsForts] = useState<string[]>([]);
-  const [price, setPrice] = useState("");
   const [currency, setCurrency] = useState("XOF");
-  const [stock, setStock] = useState("0");
   /** Images de la fiche. La **première** est l'image principale (règle Jumia). */
   const [images, setImages] = useState<ImageFiche[]>([]);
   /** Adresse en cours de saisie pour ajouter une image. */
@@ -147,6 +162,43 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
   const [error, setError] = useState<string | null>(null);
 
   const boutique = useMemo(() => shops.find((shop) => shop.id === shopId) ?? null, [shops, shopId]);
+
+  /* ---------------------------------------------------------------------- */
+  /* Variantes                                                               */
+  /* ---------------------------------------------------------------------- */
+
+  /**
+   * L'attribut de variation de la catégorie, tel que Jumia le déclare dans
+   * l'ensemble d'attributs réel (`variation: true`). `null` quand la
+   * catégorie n'en porte pas : une seule fiche est alors possible.
+   */
+  const attributVariation = useMemo(() => detecterAttributVariation(attributes), [attributes]);
+
+  /**
+   * Les attributs **partagés** par toutes les fiches de l'ensemble.
+   *
+   * L'attribut de variation en est exclu : sa valeur change d'une variante
+   * à l'autre, elle est saisie dans le bloc « Variantes ».
+   */
+  const attributsHorsPointsForts = useMemo(
+    () =>
+      ordonnerAttributs(attributes).filter(
+        (attribute) => attribute.name !== ATTRIBUT_POINTS_FORTS && !attribute.variation,
+      ),
+    [attributes],
+  );
+
+  /** La fiche mère porte le SKU, le prix et le stock de la première ligne. */
+  const sellerSku = variantes[0]?.sellerSku ?? "";
+  const price = variantes[0]?.price ?? "";
+  const stock = variantes[0]?.stock ?? "";
+
+  /** Modifie une ligne de variante. */
+  function majVariante(index: number, changement: Partial<VarianteLigne>) {
+    setVariantes((prev) =>
+      prev.map((ligne, position) => (position === index ? { ...ligne, ...changement } : ligne)),
+    );
+  }
 
   /* ---------------------------------------------------------------------- */
   /* Chargements                                                            */
@@ -212,7 +264,11 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
           setError(payload?.error ?? "Lecture des attributs impossible.");
           return;
         }
-        setAttributes(payload.data?.attributes ?? []);
+        const nouveaux = payload.data?.attributes ?? [];
+        setAttributes(nouveaux);
+        // Les lignes de variantes suivent l'attribut de variation réel de la
+        // catégorie : sans lui, une seule fiche est possible.
+        setVariantes((prev) => normaliserVariantes(prev, detecterAttributVariation(nouveaux)));
       } catch {
         setError("Erreur réseau pendant la lecture des attributs.");
       }
@@ -424,6 +480,17 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
           images: images
             .filter((image) => image.url.trim() !== "")
             .map((image) => ({ url: image.url.trim() })),
+          // Variantes : la première est la fiche mère. Quand la catégorie
+          // n'a pas d'attribut de variation, la fiche reste simple : c'est
+          // Jumia qui décide du regroupement, pas l'application.
+          variants: attributVariation
+            ? variantes.map((ligne) => ({
+                valeur: ligne.valeur.trim(),
+                sellerSku: ligne.sellerSku.trim(),
+                price: Number(ligne.price),
+                stock: Number(ligne.stock),
+              }))
+            : [],
           pointsForts: pointsForts.filter((puce) => puce.trim() !== ""),
           attributes: Object.entries(attributeValues)
             .filter(([, value]) => value.trim() !== "")
@@ -444,7 +511,7 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
           "Demande envoyée. Le produit n'est pas encore publié : le traitement et le contrôle qualité sont en cours.",
       );
       setName("");
-      setSellerSku("");
+      setVariantes([ligneVarianteVide()]);
       setDescription("");
       setPointsForts([]);
       setImages([]);
@@ -487,12 +554,6 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
   // réel** de la catégorie : aucun champ n'est supposé présent.
   const attributsAffiches = useMemo(() => ordonnerAttributs(attributes), [attributes]);
 
-  // Les points forts sont un attribut Jumia à part entière : ils ne sont pas
-  // saisis dans la grille d'attributs, mais dans leur propre bloc.
-  const attributsHorsPointsForts = attributsAffiches.filter(
-    (attribute) => attribute.name !== ATTRIBUT_POINTS_FORTS,
-  );
-
   /** Jumia exige-t-il les points forts pour cette catégorie ? */
   const categorieExigePointsForts = attributes.some(
     (attribute) => attribute.name === ATTRIBUT_POINTS_FORTS && attribute.mandatory,
@@ -505,8 +566,24 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
       controlerFiche({
         attributes,
         fiche: { name, description, pointsForts, attributeValues },
+        valeursVariation: variantes.map((ligne) => ligne.valeur),
       }),
-    [attributes, name, description, pointsForts, attributeValues],
+    [attributes, name, description, pointsForts, attributeValues, variantes],
+  );
+
+  // Contrôle des variantes : mêmes règles que le serveur.
+  const problemesVariantes = useMemo(
+    () =>
+      controlerVariantes({
+        attributes,
+        variantes: variantes.map((ligne) => ({
+          valeur: ligne.valeur,
+          sellerSku: ligne.sellerSku,
+          price: Number(ligne.price),
+          stock: Number(ligne.stock),
+        })),
+      }),
+    [attributes, variantes],
   );
 
   const validationsManquantes = propositionsAValider.filter((row) => validees[row.field] !== true);
@@ -523,6 +600,7 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
     Number(price) > 0 &&
     images.length > 0 &&
     problemes.length === 0 &&
+    problemesVariantes.length === 0 &&
     problemesImages.length === 0 &&
     validationsManquantes.length === 0 &&
     confirmation,
@@ -715,11 +793,11 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
             />
           </label>
           <label className="block text-xs font-medium text-muted">
-            SKU vendeur
+            {attributVariation ? "SKU vendeur (fiche mère)" : "SKU vendeur"}
             <input
               type="text"
               value={sellerSku}
-              onChange={(event) => setSellerSku(event.target.value)}
+              onChange={(event) => majVariante(0, { sellerSku: event.target.value })}
               placeholder="Identifiant unique chez vous"
               className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
             />
@@ -744,13 +822,13 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block text-xs font-medium text-muted">
-              Prix
+              {attributVariation ? "Prix (fiche mère)" : "Prix"}
               <input
                 type="number"
                 min={0}
                 step="0.01"
                 value={price}
-                onChange={(event) => setPrice(event.target.value)}
+                onChange={(event) => majVariante(0, { price: event.target.value })}
                 className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
               />
             </label>
@@ -765,15 +843,224 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
             </label>
           </div>
           <label className="block text-xs font-medium text-muted">
-            Stock
+            {attributVariation ? "Stock (fiche mère)" : "Stock"}
             <input
               type="number"
               min={0}
               value={stock}
-              onChange={(event) => setStock(event.target.value)}
+              onChange={(event) => majVariante(0, { stock: event.target.value })}
               className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
             />
           </label>
+          {/* Variantes : l'ensemble d'attributs de la catégorie peut porter un
+              attribut de variation (taille, couleur…). Jumia regroupe alors les
+              fiches sous le SKU de la première. */}
+          {attributVariation ? (
+            <div className="sm:col-span-2" data-testid="bloc-variantes">
+              <p className="text-xs font-medium text-muted">
+                Variantes{" "}
+                <span className="text-[11px] font-normal text-muted">
+                  ({variantes.length}/{VARIANTES_NOMBRE_MAX})
+                </span>
+              </p>
+              <p className="mt-1 text-[11px] text-muted">
+                Cette catégorie porte un attribut de variation «{" "}
+                <strong>{libelleDe(attributVariation)}</strong> » : c&apos;est lui qui distingue les
+                fiches. Le SKU de la fiche mère regroupe toutes les variantes, et elles partagent le
+                même jeu d&apos;images.
+              </p>
+
+              {/* Valeur de variation de la fiche mère. */}
+              <label className="mt-3 block text-xs font-medium text-muted">
+                Valeur de variation — fiche mère
+                {attributVariation.options.length > 0 ? (
+                  <select
+                    value={variantes[0]?.valeur ?? ""}
+                    onChange={(event) =>
+                      majVariante(0, { valeur: event.target.value, valeurAuto: false })
+                    }
+                    className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                  >
+                    <option value="">Choisir…</option>
+                    {attributVariation.options.map((option) => (
+                      <option key={option.name} value={option.name}>
+                        {option.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={variantes[0]?.valeur ?? ""}
+                    onChange={(event) =>
+                      majVariante(0, { valeur: event.target.value, valeurAuto: false })
+                    }
+                    placeholder="Ex. Unique, 50 mm, Bleu"
+                    className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                  />
+                )}
+              </label>
+
+              {variantes.length > 1 ? (
+                <ul className="mt-3 space-y-3">
+                  {variantes.slice(1).map((ligne, position) => {
+                    const index = position + 1;
+                    return (
+                      <li
+                        key={`variante-${index}`}
+                        data-testid="ligne-variante"
+                        className="rounded-lg border border-border p-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-semibold text-night">Variante {index + 1}</p>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setVariantes((prev) => deplacerVariante(prev, index, -1))
+                              }
+                              disabled={index === 1}
+                              aria-label={`Monter la variante ${index + 1}`}
+                              className="focusable rounded-lg border border-border p-1.5 text-night hover:bg-surface disabled:opacity-40"
+                            >
+                              <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setVariantes((prev) => deplacerVariante(prev, index, 1))
+                              }
+                              disabled={index === variantes.length - 1}
+                              aria-label={`Descendre la variante ${index + 1}`}
+                              className="focusable rounded-lg border border-border p-1.5 text-night hover:bg-surface disabled:opacity-40"
+                            >
+                              <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setVariantes((prev) => retirerVariante(prev, index))}
+                              aria-label={`Supprimer la variante ${index + 1}`}
+                              className="focusable rounded-lg border border-border p-1.5 text-danger hover:bg-surface"
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                          <label className="block text-xs font-medium text-muted">
+                            Valeur de variation
+                            {attributVariation.options.length > 0 ? (
+                              <select
+                                value={ligne.valeur}
+                                onChange={(event) =>
+                                  setVariantes((prev) =>
+                                    prev.map((item, position) =>
+                                      position === index
+                                        ? { ...item, valeur: event.target.value, valeurAuto: false }
+                                        : item,
+                                    ),
+                                  )
+                                }
+                                className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                              >
+                                <option value="">Choisir…</option>
+                                {attributVariation.options.map((option) => (
+                                  <option key={option.name} value={option.name}>
+                                    {option.name}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <input
+                                type="text"
+                                value={ligne.valeur}
+                                onChange={(event) =>
+                                  setVariantes((prev) =>
+                                    prev.map((item, position) =>
+                                      position === index
+                                        ? { ...item, valeur: event.target.value, valeurAuto: false }
+                                        : item,
+                                    ),
+                                  )
+                                }
+                                placeholder="Ex. 60 mm, Rouge"
+                                className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                              />
+                            )}
+                          </label>
+                          <label className="block text-xs font-medium text-muted">
+                            SKU vendeur
+                            <input
+                              type="text"
+                              value={ligne.sellerSku}
+                              onChange={(event) =>
+                                setVariantes((prev) =>
+                                  prev.map((item, position) =>
+                                    position === index
+                                      ? { ...item, sellerSku: event.target.value }
+                                      : item,
+                                  ),
+                                )
+                              }
+                              placeholder="Identifiant unique chez vous"
+                              className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                            />
+                          </label>
+                          <label className="block text-xs font-medium text-muted">
+                            Prix
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              value={ligne.price}
+                              onChange={(event) =>
+                                setVariantes((prev) =>
+                                  prev.map((item, position) =>
+                                    position === index
+                                      ? { ...item, price: event.target.value }
+                                      : item,
+                                  ),
+                                )
+                              }
+                              className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                            />
+                          </label>
+                          <label className="block text-xs font-medium text-muted">
+                            Stock
+                            <input
+                              type="number"
+                              min={0}
+                              value={ligne.stock}
+                              onChange={(event) =>
+                                setVariantes((prev) =>
+                                  prev.map((item, position) =>
+                                    position === index
+                                      ? { ...item, stock: event.target.value }
+                                      : item,
+                                  ),
+                                )
+                              }
+                              className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                            />
+                          </label>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => setVariantes((prev) => ajouterVariante(prev, attributVariation))}
+                disabled={variantes.length >= VARIANTES_NOMBRE_MAX}
+                className="focusable mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-medium text-night hover:bg-surface disabled:opacity-60"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Ajouter une variante
+              </button>
+            </div>
+          ) : null}
           {/* Images : plusieurs, avec aperçu, image principale, réordonnancement
               et suppression. Les règles sont celles de Jumia : format JPEG/JPG/PNG,
               entre 200 et 3000 px sur chaque côté. */}
@@ -1170,6 +1457,16 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
             </dd>
           </div>
           <div>
+            <dt className="text-xs text-muted">Variantes</dt>
+            <dd className="text-night">
+              {attributVariation
+                ? `${variantes.length} — ${variantes
+                    .map((ligne) => ligne.valeur || "—")
+                    .join(", ")}`
+                : "Fiche unique"}
+            </dd>
+          </div>
+          <div>
             <dt className="text-xs text-muted">Attributs renseignés</dt>
             <dd className="text-night">
               {Object.values(attributeValues).filter((value) => value.trim() !== "").length}
@@ -1183,11 +1480,11 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
           </div>
         </dl>
 
-        {problemes.length > 0 ? (
+        {problemes.length > 0 || problemesVariantes.length > 0 ? (
           <div className="mt-4 rounded-lg border border-danger/40 bg-danger/5 p-4">
             <p className="text-sm font-semibold text-night">Ce qui manque pour envoyer</p>
             <ul className="mt-2 space-y-1">
-              {problemes.map((probleme) => (
+              {[...problemes, ...problemesVariantes].map((probleme) => (
                 <li key={probleme.champ} className="text-xs text-muted">
                   <strong className="text-night">{probleme.label}</strong> — {probleme.raison}
                 </li>

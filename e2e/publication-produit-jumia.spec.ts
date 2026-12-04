@@ -299,4 +299,88 @@ test.describe.serial("Publication de produit Jumia", () => {
     const body = (await liste.json()) as { ok?: boolean; data?: { publications?: unknown[] } };
     expect(body.data?.publications ?? []).toHaveLength(0);
   });
+
+  test("le serveur refuse un ensemble de variantes incohérent", async ({ page }) => {
+    const email = `boutiques-variantes-${Date.now()}@exemple.ci`;
+    await login(page, email, "MotDePasse123");
+    const created = await page.request.post("/api/shops", {
+      data: {
+        name: "MA BOUTIQUE",
+        platform: "jumia",
+        externalShopId: `E2E-VAR-${Date.now()}`,
+        country: "CI",
+        currency: "XOF",
+      },
+    });
+    const payload = (await created.json()) as { ok?: boolean; data?: { id: string } };
+    const shopId = payload.data?.id;
+
+    const fiche = {
+      sellerSku: "SKU-VAR-1",
+      name: "Asperseur agricole rotatif en PVC 50 mm",
+      description:
+        "Asperseur professionnel rotatif 360 degres en PVC rigide, avec montage filete et debit regulier pour l'arrosage intensif des parcelles.",
+      brandCode: "1045133",
+      brandName: "Generic",
+      categoryCode: "1006931",
+      categoryName: "Sachima",
+      price: 8999,
+      currency: "XOF",
+      stock: 3,
+      images: [{ url: "https://example.test/image.jpg" }],
+      pointsForts: [],
+      attributes: [],
+    };
+
+    // Deux variantes avec le **même** SKU vendeur : Jumia les refuse.
+    const skuDouble = await page.request.post(`/api/shops/${shopId}/produits/publications`, {
+      data: {
+        ...fiche,
+        sellerSku: "SKU-VAR-MERE",
+        variants: [
+          { valeur: "Unique", sellerSku: "SKU-VAR-A", price: 8999, stock: 3 },
+          { valeur: "Variante 2", sellerSku: "SKU-VAR-A", price: 9999, stock: 2 },
+        ],
+      },
+    });
+    expect([409, 422]).toContain(skuDouble.status());
+
+    // Deux variantes avec la **même** valeur de variation : Jumia les refuse.
+    const valeurDouble = await page.request.post(`/api/shops/${shopId}/produits/publications`, {
+      data: {
+        ...fiche,
+        sellerSku: "SKU-VAR-MERE-2",
+        variants: [
+          { valeur: "Unique", sellerSku: "SKU-VAR-C", price: 8999, stock: 3 },
+          { valeur: "Unique", sellerSku: "SKU-VAR-D", price: 9999, stock: 2 },
+        ],
+      },
+    });
+    expect([409, 422]).toContain(valeurDouble.status());
+
+    // Une variante sans valeur : le schéma la refuse.
+    const sansValeur = await page.request.post(`/api/shops/${shopId}/produits/publications`, {
+      data: {
+        ...fiche,
+        sellerSku: "SKU-VAR-MERE-3",
+        variants: [{ valeur: "", sellerSku: "SKU-VAR-E", price: 8999, stock: 3 }],
+      },
+    });
+    expect([400, 409, 422]).toContain(sansValeur.status());
+
+    // Une variante au prix nul : refusée.
+    const prixNul = await page.request.post(`/api/shops/${shopId}/produits/publications`, {
+      data: {
+        ...fiche,
+        sellerSku: "SKU-VAR-MERE-4",
+        variants: [{ valeur: "Unique", sellerSku: "SKU-VAR-F", price: 0, stock: 3 }],
+      },
+    });
+    expect([400, 409, 422]).toContain(prixNul.status());
+
+    // Aucune publication créée.
+    const liste = await page.request.get(`/api/shops/${shopId}/produits/publications`);
+    const body = (await liste.json()) as { ok?: boolean; data?: { publications?: unknown[] } };
+    expect(body.data?.publications ?? []).toHaveLength(0);
+  });
 });

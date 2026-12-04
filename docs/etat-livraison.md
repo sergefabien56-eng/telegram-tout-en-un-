@@ -1,5 +1,76 @@
 # État de livraison — 25/11/2026
 
+## Lot 2 — « Ajouter un produit » : variantes (22/11/2026)
+
+Le formulaire n'envoyait qu'**une** fiche, avec `variation: "1"` en dur. Or l'API Jumia exige,
+dans la plupart des catégories, un **attribut de variation** obligatoire : la publication était
+refusée dans ces catégories, et rien ne permettait de déclarer un ensemble (tailles, couleurs…).
+
+### Sources officielles et preuves
+
+| Règle Jumia                                                            | Source                                                                           | Application                        |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------- |
+| `parentSku` = le SellerSKU de la **première** fiche de l'ensemble      | doc « Create Products » (`vendorcenter.jumia.com/api-docs`)                      | `parentSku` = SKU de la variante 1 |
+| Chaque fiche a son **propre** SKU **et** sa propre valeur de variation | « The variation and the seller SKU needs to be different »                       | contrôlé, refus explicite          |
+| Les fiches d'un ensemble partagent **le même jeu d'images**            | « Products with the same parent SKU should pass the same set of product images » | images identiques pour toutes      |
+| Un ensemble d'attributs porte **au plus un** attribut de variation     | « Each Attribute set can have only one simple attribute that is the variation »  | lu dans l'API (`variation: true`)  |
+| La valeur de variation est envoyée **des deux côtés**                  | « Please apply the same value for both »                                         | `variation` **et** `attributes[]`  |
+
+**Lecture terrain** : sur les 48 produits réellement synchronisés, chaque fiche porte `variation`
+au niveau du produit **et** l'attribut `variation` dans `attributes[]`, avec la **même valeur** —
+y compris pour une fiche unique. C'est la règle appliquée.
+
+**Ensembles d'attributs relevés sur l'API réelle** (6 lus, 0 erreur) :
+
+| Ensemble                | Attribut de variation | Obligatoire | Liste fermée        |
+| ----------------------- | --------------------- | ----------- | ------------------- |
+| Fashion                 | `size`                | oui         | oui (1 423 valeurs) |
+| Phones & Tablets        | `variation`           | oui         | non                 |
+| Home & Office           | `variation`           | oui         | non                 |
+| Industrial & Scientific | `variation`           | oui         | non                 |
+| Electronics             | `variation`           | oui         | non                 |
+| Books, Movies and Music | `variation`           | non         | non                 |
+
+### Ce qui a été fait
+
+| Élément                       | Détail                                                                                                                                          |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/product-variants.ts` | Règles **partagées client/serveur** : détection de l'attribut de variation, valeur proposée, normalisation des lignes, contrôle de l'ensemble   |
+| Formulaire                    | Bloc « Variantes » : valeur de variation (liste fermée → select), SKU, prix et stock propres à chaque variante, ajout, suppression, déplacement |
+| Schéma serveur                | `variants` (1 à 20 entrées), avec valeur, SKU, prix et stock validés                                                                            |
+| Charge utile                  | Une entrée par variante dans `products[]`, même `parentSku`, **mêmes images**, prix et stock propres                                            |
+| Attribut de variation         | Retiré des attributs partagés : il est envoyé **variante par variante**, avec la valeur du niveau produit (même valeur des deux côtés)          |
+| SKU de variante               | Contrôlé comme la fiche mère : un SKU déjà au catalogue fait échouer l'envoi (409)                                                              |
+
+### Correction importante apportée par ce lot
+
+L'attribut de variation est **obligatoire** dans la plupart des catégories, mais il n'était jamais
+renseigné : la validation serveur déclarait donc la fiche incomplète et refusait **toute**
+publication dans ces catégories. Le contrôle de la fiche tient désormais compte des valeurs de
+variation : l'attribut est considéré comme renseigné dès qu'une variante porte sa valeur.
+
+### Durcissement (au-delà de l'API)
+
+Valeur de variation obligatoire, unicité des valeurs et des SKU, SKU de 3 à 64 caractères, prix
+strictement positif, stock positif ou nul, valeur absente de la liste fermée refusée, et **20
+variantes maximum** par fiche (garde locale : au-delà, la fiche devient invérifiable par l'utilisateur).
+
+### Tests
+
+- `src/lib/__tests__/product-variants.test.ts` — **24 tests** nouveaux (détection, valeurs
+  proposées, contrôle de l'ensemble, gestion des lignes du formulaire).
+- `src/lib/__tests__/jumia-product-creation.test.ts` — **6 tests** ajoutés (ensemble rattaché à la
+  fiche mère, images partagées, fiche simple inchangée, refus du schéma).
+- `src/lib/__tests__/product-fields.test.ts` — **3 tests** ajoutés (attribut de variation exclu des
+  attributs partagés, considéré comme renseigné quand une variante le porte).
+- `e2e/publication-produit-jumia.spec.ts` — scénario ajouté : refus serveur d'un SKU de variante
+  dupliqué, d'une valeur de variation dupliquée, d'une variante sans valeur, d'un prix nul ;
+  aucune publication créée.
+- Suite Vitest complète : **619 réussis / 7 ignorés**, 0 échec. Suite E2E : **133/133 verts**.
+  Typecheck, lint et build verts.
+
+**Aucune publication Jumia n'a été déclenchée.** `product_publications` reste à **0 ligne**.
+
 ## Lot 1 — « Ajouter un produit » : images conformes à Jumia (22/11/2026)
 
 Le formulaire ne proposait qu'**une** image (`imageUrl`), et le serveur n'en contrôlait

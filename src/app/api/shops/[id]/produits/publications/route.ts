@@ -7,6 +7,7 @@ import { getShopAccess } from "@/lib/permissions";
 import { businessClientCodeForShop } from "@/lib/jumia/accounts";
 import { fetchAttributeSet, productCreationSchema } from "@/lib/jumia/catalog-referentiel";
 import { construireAttributsEnvoi, controlerFiche } from "@/lib/product-preparation";
+import { controlerVariantes, detecterAttributVariation } from "@/lib/product-variants";
 import { verifierImages } from "@/lib/product-images-rules";
 import { buildCreateFeedPayload, submitProductCreation } from "@/lib/jumia/product-feed";
 import {
@@ -125,6 +126,19 @@ export async function POST(request: Request, { params }: Params) {
     );
   }
 
+  // Chaque variante a son propre SKU : un SKU déjà présent au catalogue
+  // serait refusé par Jumia.
+  for (const variante of input.variants) {
+    const sku = variante.sellerSku.trim();
+    if (sku === input.sellerSku.trim()) continue;
+    if (await skuExistsInCatalog(id, sku)) {
+      return fail(
+        409,
+        `Le SKU de variante « ${sku} » existe déjà dans le catalogue de cette boutique.`,
+      );
+    }
+  }
+
   // Attributs réellement exigés par Jumia pour la catégorie choisie.
   const categoryRows = await getDb()
     .select()
@@ -158,15 +172,19 @@ export async function POST(request: Request, { params }: Params) {
   // par la catégorie. Les mêmes règles que le formulaire (voir
   // `src/lib/product-fields.ts`) : le serveur ne peut pas valider moins que
   // ce que l'écran a promis.
-  const problemes = controlerFiche({
-    attributes,
-    fiche: {
-      name: input.name,
-      description: input.description,
-      pointsForts: input.pointsForts,
-      attributeValues: Object.fromEntries(input.attributes.map((row) => [row.name, row.value])),
-    },
-  });
+  const problemes = [
+    ...controlerFiche({
+      attributes,
+      fiche: {
+        name: input.name,
+        description: input.description,
+        pointsForts: input.pointsForts,
+        attributeValues: Object.fromEntries(input.attributes.map((row) => [row.name, row.value])),
+      },
+      valeursVariation: input.variants.map((variante) => variante.valeur),
+    }),
+    ...controlerVariantes({ attributes, variantes: input.variants }),
+  ];
   if (problemes.length > 0) {
     return fail(
       422,
@@ -194,6 +212,10 @@ export async function POST(request: Request, { params }: Params) {
     shopId: shop.remoteShopId,
     product: { ...input, attributes: attributsEnvoi },
     businessClientCode,
+    // L'attribut de variation vient de l'ensemble d'attributs **réel** de la
+    // catégorie : sa valeur est envoyée par variante, dans `attributes[]` et
+    // au niveau du produit.
+    attributVariation: detecterAttributVariation(attributes)?.name ?? null,
   });
 
   let feedId: string;

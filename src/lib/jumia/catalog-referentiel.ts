@@ -397,6 +397,31 @@ export const productCreationSchema = z.object({
     .max(8, "Jumia accepte au plus 8 images."),
   /** Points forts, saisis comme puces puis convertis en liste HTML. */
   pointsForts: z.array(z.string().trim().max(500)).max(20).default([]),
+  /**
+   * Variantes de la fiche. Quand la liste est vide, la fiche est simple
+   * (une seule variation, comme aujourd'hui). Quand elle est renseignée,
+   * chaque entrée devient une fiche de l'ensemble : la première est la fiche
+   * **mère** (`parentSku`), les suivantes ses variantes.
+   */
+  variants: z
+    .array(
+      z.object({
+        /** Valeur de l'attribut de variation (ex. « M », « Bleu »). */
+        valeur: z.string().trim().min(1, "La valeur de variation est obligatoire."),
+        /** SKU vendeur propre à la variante. */
+        sellerSku: z
+          .string()
+          .trim()
+          .min(3, "Le SKU vendeur doit faire au moins 3 caractères.")
+          .max(64, "SKU vendeur trop long."),
+        /** Prix de la variante. */
+        price: z.number().positive("Le prix doit être supérieur à zéro."),
+        /** Stock de la variante. */
+        stock: z.number().int().min(0, "Le stock ne peut pas être négatif."),
+      }),
+    )
+    .max(20, "Une fiche accepte au plus 20 variantes.")
+    .default([]),
   attributes: z
     .array(z.object({ name: z.string().trim().min(1), value: z.string().trim() }))
     .default([]),

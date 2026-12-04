@@ -157,6 +157,7 @@ describe("charge utile du flux de création", () => {
     currency: "XOF",
     stock: 12,
     images: [{ url: "https://example.test/image.jpg" }],
+    variants: [],
     pointsForts: ["Rotatif 360°", "Ø 50 mm", "PVC rigide", "Montage fileté"],
     attributes: [{ name: "main_material", value: "PVC" }],
   };
@@ -214,6 +215,102 @@ describe("charge utile du flux de création", () => {
       url: `https://example.test/image${index}.jpg`,
     }));
     const resultat = productCreationSchema.safeParse({ ...product, images });
+    expect(resultat.success).toBe(false);
+  });
+
+  it("construit un ensemble de variantes rattaché à la fiche mère", () => {
+    const payload = buildCreateFeedPayload({
+      shopId: "shop-1",
+      product: {
+        ...product,
+        variants: [
+          { valeur: "Unique", sellerSku: "TEU-001", price: 8999, stock: 12 },
+          { valeur: "Variante 2", sellerSku: "TEU-002", price: 9999, stock: 5 },
+        ],
+      },
+      businessClientCode: "jumia-ci",
+      attributVariation: "variation",
+    });
+
+    // Une entrée par variante, dans le flux.
+    expect(payload.products).toHaveLength(2);
+    const [mere, variante] = payload.products;
+    // Le parentSku est le SKU de la **première** variante.
+    expect(mere?.parentSku).toBe("TEU-001");
+    expect(variante?.parentSku).toBe("TEU-001");
+    expect(variante?.sellerSku).toBe("TEU-002");
+    // La valeur de variation est portée par le produit **et** par
+    // l'attribut de variation : la même valeur des deux côtés.
+    expect(mere?.variation).toBe("Unique");
+    expect(variante?.variation).toBe("Variante 2");
+    expect(mere?.attributes).toContainEqual({ name: "variation", value: "Unique" });
+    expect(variante?.attributes).toContainEqual({ name: "variation", value: "Variante 2" });
+    // Prix et stock propres à chaque variante.
+    expect(mere?.price).toEqual({ currency: "XOF", value: 8999 });
+    expect(variante?.price).toEqual({ currency: "XOF", value: 9999 });
+    expect(variante?.stock).toBe(5);
+  });
+
+  it("partage le même jeu d'images entre toutes les variantes", () => {
+    const payload = buildCreateFeedPayload({
+      shopId: "shop-1",
+      product: {
+        ...product,
+        images: [{ url: "https://example.test/une.jpg" }, { url: "https://example.test/deux.png" }],
+        variants: [
+          { valeur: "Unique", sellerSku: "TEU-001", price: 8999, stock: 12 },
+          { valeur: "Variante 2", sellerSku: "TEU-002", price: 8999, stock: 12 },
+        ],
+      },
+      attributVariation: "variation",
+    });
+
+    expect(payload.products[0]?.images).toEqual(payload.products[1]?.images);
+    // La première image reste l'image principale.
+    expect(payload.products[1]?.images[0]).toEqual({
+      url: "https://example.test/une.jpg",
+      primary: true,
+    });
+  });
+
+  it("garde la fiche simple quand aucune variante n'est déclarée", () => {
+    const payload = buildCreateFeedPayload({
+      shopId: "shop-1",
+      product,
+      businessClientCode: "jumia-ci",
+    });
+    expect(payload.products).toHaveLength(1);
+    expect(payload.products[0]?.variation).toBe("1");
+    expect(payload.products[0]?.parentSku).toBe("TEU-001");
+  });
+
+  it("n'ajoute pas d'attribut de variation quand la catégorie n'en porte pas", () => {
+    const payload = buildCreateFeedPayload({
+      shopId: "shop-1",
+      product: {
+        ...product,
+        variants: [{ valeur: "Unique", sellerSku: "TEU-001", price: 8999, stock: 12 }],
+      },
+      attributVariation: null,
+    });
+    expect(payload.products[0]?.attributes).not.toContainEqual(
+      expect.objectContaining({ name: "variation" }),
+    );
+  });
+
+  it("refuse une variante sans valeur", () => {
+    const resultat = productCreationSchema.safeParse({
+      ...product,
+      variants: [{ valeur: "", sellerSku: "TEU-002", price: 8999, stock: 1 }],
+    });
+    expect(resultat.success).toBe(false);
+  });
+
+  it("refuse une variante au SKU trop court", () => {
+    const resultat = productCreationSchema.safeParse({
+      ...product,
+      variants: [{ valeur: "Unique", sellerSku: "AB", price: 8999, stock: 1 }],
+    });
     expect(resultat.success).toBe(false);
   });
 

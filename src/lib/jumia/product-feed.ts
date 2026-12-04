@@ -47,44 +47,101 @@ export type CreateFeedPayload = { shopId: string; products: FeedProduct[] };
  *   renvoie telles quelles, sans les convertir en nombre ;
  * - pour un vendeur local, le prix est porté par le **business client**
  *   (`jumia-ci` pour la Côte d'Ivoire) : on l'envoie donc explicitement.
+ *
+ * **Variantes.** Une fiche avec variantes devient un **ensemble** : une
+ * entrée par variante dans `products[]`, toutes rattachées au même
+ * `parentSku` (celui de la première variante), avec le **même jeu d'images**
+ * (« Products with the same parent SKU should pass the same set of product
+ * images »). La valeur de variation est envoyée **deux fois**, au niveau du
+ * produit (`variation`) et dans `attributes[]` : la documentation l'exige
+ * quand l'ensemble porte un attribut de variation
+ * (« Please apply the same value for both »).
  */
 export function buildCreateFeedPayload(input: {
   shopId: string;
   product: ProductCreationInput;
   businessClientCode?: string | null;
+  /**
+   * Nom de l'attribut de variation de la catégorie (`variation: true` dans
+   * l'ensemble d'attributs réel). `null` quand la catégorie n'en porte pas.
+   */
+  attributVariation?: string | null;
 }): CreateFeedPayload {
   const { shopId, product } = input;
-  const price = { currency: product.currency, value: product.price };
+  const prix = (valeur: number) => ({ currency: product.currency, value: valeur });
+
+  // Images communes : la **première** est l'image principale (« The first
+  // image will be the main image »), l'ordre du formulaire est conservé.
+  const images = product.images.map((image, index) => ({
+    url: image.url,
+    primary: index === 0,
+  }));
+
+  const attributsCommuns = product.attributes.map((attribute) => ({
+    name: attribute.name,
+    value: attribute.value,
+  }));
+
+  const base = (variante: {
+    parentSku: string;
+    sellerSku: string;
+    variation: string;
+    price: { currency: string; value: number };
+    stock: number;
+    attributes: { name: string; value: string }[];
+  }) => ({
+    name: { value: product.name },
+    description: { value: product.description },
+    brand: { code: product.brandCode, name: product.brandName },
+    category: { code: product.categoryCode, name: product.categoryName },
+    images,
+    businessClients: input.businessClientCode
+      ? [{ businessClientCode: input.businessClientCode, price: variante.price }]
+      : [],
+    ...variante,
+  });
+
+  const variantes = product.variants ?? [];
+
+  // Fiche simple : une seule variation, comme avant.
+  if (variantes.length === 0) {
+    const price = prix(product.price);
+    return {
+      shopId,
+      products: [
+        base({
+          // Fiche simple : le SKU vendeur sert de SKU parent.
+          parentSku: product.sellerSku,
+          sellerSku: product.sellerSku,
+          variation: "1",
+          price,
+          stock: product.stock,
+          attributes: attributsCommuns,
+        }),
+      ],
+    };
+  }
+
+  // Ensemble de variantes : la **première** est la fiche mère, son SKU est
+  // le `parentSku` de toutes les autres.
+  const parentSku = variantes[0]?.sellerSku ?? product.sellerSku;
   return {
     shopId,
-    products: [
-      {
-        name: { value: product.name },
-        description: { value: product.description },
-        // Premier produit d'un ensemble : le SKU vendeur sert de SKU parent.
-        parentSku: product.sellerSku,
-        sellerSku: product.sellerSku,
-        variation: "1",
-        brand: { code: product.brandCode, name: product.brandName },
-        category: { code: product.categoryCode, name: product.categoryName },
-        // La **première** image est l'image principale : c'est la règle de
-        // Jumia (« The first image will be the main image »). L'ordre du
-        // formulaire est donc conservé tel quel.
-        images: product.images.map((image, index) => ({
-          url: image.url,
-          primary: index === 0,
-        })),
-        price,
-        businessClients: input.businessClientCode
-          ? [{ businessClientCode: input.businessClientCode, price }]
-          : [],
-        stock: product.stock,
-        attributes: product.attributes.map((attribute) => ({
-          name: attribute.name,
-          value: attribute.value,
-        })),
-      },
-    ],
+    products: variantes.map((variante) =>
+      base({
+        parentSku,
+        sellerSku: variante.sellerSku,
+        // La valeur de variation est reprise au niveau du produit **et**
+        // dans `attributes[]` : la documentation exige la même valeur des
+        // deux côtés.
+        variation: variante.valeur,
+        price: prix(variante.price),
+        stock: variante.stock,
+        attributes: input.attributVariation
+          ? [...attributsCommuns, { name: input.attributVariation, value: variante.valeur }]
+          : attributsCommuns,
+      }),
+    ),
   };
 }
 

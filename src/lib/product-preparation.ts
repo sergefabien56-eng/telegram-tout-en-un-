@@ -71,6 +71,13 @@ export function construireAttributsEnvoi(input: {
     else valeurs.delete(ATTRIBUT_POINTS_FORTS);
   }
 
+  // L'attribut de variation **n'est pas** un attribut partagé : sa valeur
+  // change d'une variante à l'autre. Il est ajouté variante par variante
+  // dans la charge utile ; le retirer ici évite d'envoyer deux fois la
+  // même valeur (et deux valeurs contradictoires).
+  const attributVariation = input.attributes.find((row) => row.variation);
+  if (attributVariation) valeurs.delete(attributVariation.name);
+
   return [...valeurs.entries()].map(([name, value]) => ({ name, value }));
 }
 
@@ -79,15 +86,34 @@ export function construireAttributsEnvoi(input: {
  *
  * Les problèmes sont renvoyés avec un libellé lisible : ils sont affichés
  * tels quels au vendeur, sans être réinterprétés.
+ *
+ * `valeursVariation` porte les valeurs des variantes : l'attribut de
+ * variation n'est pas un attribut partagé, sa valeur change d'une variante
+ * à l'autre. Il est donc valued à part — sans quoi une catégorie dont
+ * l'attribut de variation est obligatoire serait refusée alors que le
+ * vendeur l'a bien renseignée.
  */
 export function controlerFiche(input: {
   fiche: FicheSaisie;
   attributes: AttributJumia[];
+  /** Valeur de variation de chaque variante, dans l'ordre. */
+  valeursVariation?: string[];
 }): ProblemeFiche[] {
   const envoi = construireAttributsEnvoi(input);
+
+  // L'attribut de variation est renseigné par les variantes : on le
+  // réintègre dans les valeurs contrôlées, à partir de la première
+  // variante renseignée.
+  const attributVariation = input.attributes.find((row) => row.variation);
+  const premiereVariation = (input.valeursVariation ?? []).find((valeur) => valeur.trim());
+  const valeurs =
+    attributVariation && premiereVariation
+      ? [...envoi, { name: attributVariation.name, value: premiereVariation.trim() }]
+      : envoi;
+
   const problemes = [
     ...verifierFormeFiche(input.fiche),
-    ...verifierAttributs({ attributes: input.attributes, values: envoi }),
+    ...verifierAttributs({ attributes: input.attributes, values: valeurs }),
   ];
 
   // Un champ dédié reste obligatoire même si la catégorie ne le liste pas :

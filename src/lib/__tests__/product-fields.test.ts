@@ -289,6 +289,56 @@ describe("construction de la charge utile", () => {
   });
 });
 
+/**
+ * Attributs d'une catégorie qui porte un attribut de variation **obligatoire**
+ * (`Home & Office`, `Electronics`, `Industrial & Scientific`… : relevés sur
+ * l'API Jumia réelle, l'attribut `variation` y est `mandatory: true`).
+ */
+const ATTRIBUTS_AVEC_VARIATION: AttributJumia[] = [
+  ...ATTRIBUTS_SACHIMA,
+  {
+    name: "variation",
+    description: "Product variation",
+    type: 0,
+    mandatory: true,
+    variation: true,
+    options: [],
+  },
+];
+
+describe("attribut de variation", () => {
+  it("n'est pas envoyé parmi les attributs partagés", () => {
+    const envoi = construireAttributsEnvoi({
+      attributes: ATTRIBUTS_AVEC_VARIATION,
+      fiche: {
+        ...FICHE_VALIDE,
+        attributeValues: { ...FICHE_VALIDE.attributeValues, variation: "Unique" },
+      },
+    });
+    // La valeur de variation change d'une variante à l'autre : elle est
+    // portée par les variantes, pas par les attributs communs.
+    expect(envoi.find((row) => row.name === "variation")).toBeUndefined();
+  });
+
+  it("est considéré comme renseigné quand une variante porte sa valeur", () => {
+    const problemes = controlerFiche({
+      attributes: ATTRIBUTS_AVEC_VARIATION,
+      fiche: FICHE_VALIDE,
+      valeursVariation: ["Unique"],
+    });
+    expect(problemes).toEqual([]);
+  });
+
+  it("reste signalé comme manquant quand aucune variante ne porte de valeur", () => {
+    const problemes = controlerFiche({
+      attributes: ATTRIBUTS_AVEC_VARIATION,
+      fiche: FICHE_VALIDE,
+      valeursVariation: ["  "],
+    });
+    expect(problemes.map((row) => row.champ)).toContain("variation");
+  });
+});
+
 describe("contrôle de la fiche", () => {
   it("signale les attributs obligatoires manquants", () => {
     const problemes = controlerFiche({
