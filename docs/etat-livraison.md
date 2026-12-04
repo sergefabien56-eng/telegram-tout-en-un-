@@ -60,6 +60,18 @@ Suite unitaire complète : **681 réussis / 7 ignorés**. Suite E2E complète : 
 
 **Aucune publication Jumia n'a été déclenchée.**
 
+### Mise en production
+
+| Lot                          | Commit                                     | État          |
+| ---------------------------- | ------------------------------------------ | ------------- |
+| Lot 4 — déploiement et suivi | `ac81767e62348c627ccac7252e87e9a441b51c09` | en production |
+| Lot 5 — MIMI élargi          | `1b21f111e8a74c4b2bd17209bc138c48df25d93e` | en production |
+
+Vérifications après déploiement : `/api/health` répond `status: ok` avec le commit attendu et
+les migrations à jour ; le smoke de production passe **30 contrôles sur 30** ; la base ne
+contient **aucune** publication Jumia (`product_publications` = 0) ni brouillon
+(`product_drafts` = 0). Les seules traces de déploiement sont des audits en échec, sans envoi.
+
 ## Lot 4 — « Ajouter un produit » : déploiement et suivi (22/11/2026)
 
 Le Lot 3 déployait la fiche, mais **en aveugle** : le vendeur cliquait sur « Envoyer », et
