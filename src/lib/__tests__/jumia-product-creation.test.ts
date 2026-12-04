@@ -4,6 +4,7 @@ import {
   parseAttributeSet,
   parseCategories,
   parseCatalogSyncState,
+  productCreationSchema,
   validateAgainstAttributeSet,
 } from "@/lib/jumia/catalog-referentiel";
 import {
@@ -155,7 +156,7 @@ describe("charge utile du flux de création", () => {
     price: 8999,
     currency: "XOF",
     stock: 12,
-    imageUrl: "https://example.test/image.jpg",
+    images: [{ url: "https://example.test/image.jpg" }],
     pointsForts: ["Rotatif 360°", "Ø 50 mm", "PVC rigide", "Montage fileté"],
     attributes: [{ name: "main_material", value: "PVC" }],
   };
@@ -174,10 +175,46 @@ describe("charge utile du flux de création", () => {
     expect(p.variation).toBe("1");
     expect(p.name.value).toContain("Asperseur");
     expect(p.description.value.length).toBeGreaterThan(10);
-    expect(p.images[0]).toEqual({ url: "https://example.test/image.jpg", primary: true });
+    expect(p.images).toEqual([{ url: "https://example.test/image.jpg", primary: true }]);
     expect(p.price).toEqual({ currency: "XOF", value: 8999 });
     expect(p.stock).toBe(12);
     expect(p.attributes).toEqual([{ name: "main_material", value: "PVC" }]);
+  });
+
+  it("envoie toutes les images, la première étant la principale", () => {
+    const payload = buildCreateFeedPayload({
+      shopId: "shop-1",
+      product: {
+        ...product,
+        images: [
+          { url: "https://example.test/principale.jpg" },
+          { url: "https://example.test/deuxieme.png" },
+          { url: "https://example.test/troisieme.jpeg" },
+        ],
+      },
+    });
+    const p = payload.products[0]!;
+    // Jumia traite la **première** image comme l'image principale.
+    expect(p.images).toEqual([
+      { url: "https://example.test/principale.jpg", primary: true },
+      { url: "https://example.test/deuxieme.png", primary: false },
+      { url: "https://example.test/troisieme.jpeg", primary: false },
+    ]);
+    // Une seule image est marquée comme principale.
+    expect(p.images.filter((image) => image.primary)).toHaveLength(1);
+  });
+
+  it("refuse une fiche sans image", () => {
+    const resultat = productCreationSchema.safeParse({ ...product, images: [] });
+    expect(resultat.success).toBe(false);
+  });
+
+  it("refuse une fiche avec plus de 8 images", () => {
+    const images = Array.from({ length: 9 }, (_, index) => ({
+      url: `https://example.test/image${index}.jpg`,
+    }));
+    const resultat = productCreationSchema.safeParse({ ...product, images });
+    expect(resultat.success).toBe(false);
   });
 
   it("porte le prix sur le business client du marché local", () => {

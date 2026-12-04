@@ -1,5 +1,61 @@
 # État de livraison — 25/11/2026
 
+## Lot 1 — « Ajouter un produit » : images conformes à Jumia (22/11/2026)
+
+Le formulaire ne proposait qu'**une** image (`imageUrl`), et le serveur n'en contrôlait
+aucune. Le Lot 1 remplace ce champ unique par une **liste d'images** conforme aux exigences
+officielles, avec image principale, suppression, réordonnancement et contrôle de format et de
+dimensions.
+
+### Sources officielles et arbitrage
+
+Deux sources se contredisent sur les dimensions ; l'application applique **la plus stricte des
+deux**, conformément à la règle « durcir au-delà de l'API ».
+
+| Sujet                | API Vendor Center            | Guide officiel « Product images »              | Règle appliquée                       |
+| -------------------- | ---------------------------- | ---------------------------------------------- | ------------------------------------- |
+| Dimensions (minimum) | 200 × 200 px                 | **500 × 500 px**                               | **500 px** (guide, plus strict)       |
+| Dimensions (maximum) | 3 000 × 3 000 px             | 3 000 × 3 000 px                               | 3 000 px                              |
+| Formats              | `[JPEG, JPG, PNG]`           | JPEG, TIFF, PNG                                | **JPEG, JPG, PNG** (API, exclut TIFF) |
+| Nombre               | image principale obligatoire | 1 minimum, **6 + vidéo** recommandées          | 1 minimum, 6 recommandées             |
+| Contenu              | —                            | fond blanc pur, produit > 80 %, sans filigrane | rappelé au vendeur                    |
+
+Le plancher de 200 px toléré par l'API est documenté dans le code
+(`IMAGE_DIMENSION_MIN_API`) mais **n'est pas appliqué** : `IMAGE_DIMENSION_MIN = 500`.
+
+### Ce qui a été fait
+
+| Élément                           | Détail                                                                                                                                                                                                                               |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/lib/product-images-rules.ts` | Règles **partagées client/serveur** : extensions, dimensions, nombre, hôte public, chargement, recommandations, nommage de fichier                                                                                                   |
+| Formulaire                        | Liste d'images avec **aperçu mesuré**, image principale (la première), boutons **définir comme principale**, **monter**, **descendre**, **supprimer**                                                                                |
+| Mesure navigateur                 | Le `<img>` se charge réellement : `naturalWidth`/`naturalHeight` donnent les dimensions ; une adresse injoignable est signalée                                                                                                       |
+| Schéma serveur                    | `images` remplace `imageUrl` : 1 à 8 entrées, **image principale obligatoire** (422 sinon)                                                                                                                                           |
+| Charge utile                      | `POST /feeds/products/create` envoie **toutes** les images ; la première est marquée `primary: true`, les autres `false`                                                                                                             |
+| Garde-fou anti-SSRF               | Le serveur **ne va jamais chercher** une adresse choisie par le vendeur : il contrôle le nombre, l'extension, la forme du lien et l'**hôte public** (locaux, réseaux privés et adresses de métadonnées refusés), sans résolution DNS |
+
+### Contenus rappelés au vendeur (non bloquants)
+
+Fond blanc pur, produit entier dans le cadre et occupant plus de 80 %, absence de filigrane, de
+texte et de logo, aucun accessoire non inclus, résolution recommandée supérieure à 1 000 px,
+nom de fichier conseillé (`SKU.main.jpg`).
+
+### Tests
+
+- `src/lib/__tests__/product-images-rules.test.ts` — **32 tests** nouveaux (extensions, bornes,
+  nombre, hôte public, recommandations, nommage).
+- `src/lib/__tests__/jumia-product-creation.test.ts` — **3 tests** ajoutés (charge utile
+  multi-images, refus sans image, refus au-delà de 8 images).
+- `e2e/publication-produit-jumia.spec.ts` — scénario ajouté : ajout de deux images, image
+  principale, réordonnancement, suppression, refus serveur d'un format non conforme et d'une
+  fiche sans image ; aucune publication créée.
+- `e2e/accessibilite.spec.ts` — le bloc images est désormais couvert par l'audit WCAG.
+- Suite E2E complète : **132/132 verts**. Suite Vitest : **585 réussis / 7 ignorés**, un échec
+  préexistant et indépendant (`labels-real-shop`, reproduit **sur la baseline sans les
+  modifications** du Lot 1) ; typecheck, lint et build verts.
+
+**Aucune publication Jumia n'a été déclenchée.** `product_publications` reste à **0 ligne**.
+
 ## Lot 0 — « Ajouter un produit » : publication débloquée (22/11/2026)
 
 Un audit préalable complet a été conduit avant toute ligne de code : il est consigné dans

@@ -7,6 +7,7 @@ import { getShopAccess } from "@/lib/permissions";
 import { businessClientCodeForShop } from "@/lib/jumia/accounts";
 import { fetchAttributeSet, productCreationSchema } from "@/lib/jumia/catalog-referentiel";
 import { construireAttributsEnvoi, controlerFiche } from "@/lib/product-preparation";
+import { verifierImages } from "@/lib/product-images-rules";
 import { buildCreateFeedPayload, submitProductCreation } from "@/lib/jumia/product-feed";
 import {
   createPublication,
@@ -79,6 +80,21 @@ export async function POST(request: Request, { params }: Params) {
     return fail(422, parsed.error.issues[0]?.message ?? "Fiche produit invalide.");
   }
   const input = parsed.data;
+
+  // Images : contrôle **immédiat** de ce qui se vérifie sans requête
+  // (nombre, extension, forme et nature du lien). Les **dimensions** sont
+  // mesurées par le navigateur, qui charge réellement l'image ; le serveur
+  // ne va pas chercher une adresse choisie par le vendeur (risque SSRF).
+  const problemesImages = verifierImages(
+    input.images.map((image) => ({ ...image, largeur: null, hauteur: null, chargee: null })),
+  );
+  if (problemesImages.length > 0) {
+    return fail(
+      422,
+      `Images non conformes : ${problemesImages.map((probleme) => probleme.raison).join(" · ")}`,
+      problemesImages.map((probleme) => probleme.raison),
+    );
+  }
 
   const shopRows = await getDb()
     .select({ remoteShopId: schema.shops.remoteShopId, name: schema.shops.name })

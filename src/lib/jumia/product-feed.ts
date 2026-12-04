@@ -67,7 +67,13 @@ export function buildCreateFeedPayload(input: {
         variation: "1",
         brand: { code: product.brandCode, name: product.brandName },
         category: { code: product.categoryCode, name: product.categoryName },
-        images: [{ url: product.imageUrl, primary: true }],
+        // La **première** image est l'image principale : c'est la règle de
+        // Jumia (« The first image will be the main image »). L'ordre du
+        // formulaire est donc conservé tel quel.
+        images: product.images.map((image, index) => ({
+          url: image.url,
+          primary: index === 0,
+        })),
         price,
         businessClients: input.businessClientCode
           ? [{ businessClientCode: input.businessClientCode, price }]

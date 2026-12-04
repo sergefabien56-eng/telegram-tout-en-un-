@@ -136,7 +136,7 @@ test.describe.serial("Publication de produit Jumia", () => {
         price: 8999,
         currency: "XOF",
         stock: 3,
-        imageUrl: "https://example.test/image.jpg",
+        images: [{ url: "https://example.test/image.jpg" }],
         pointsForts: [],
         attributes: [],
       },
@@ -186,7 +186,7 @@ test.describe.serial("Publication de produit Jumia", () => {
         price: 8999,
         currency: "XOF",
         stock: 2,
-        imageUrl: "https://example.test/image.jpg",
+        images: [{ url: "https://example.test/image.jpg" }],
         attributes: [],
       },
     });
@@ -197,5 +197,106 @@ test.describe.serial("Publication de produit Jumia", () => {
       `/api/shops/${shopId}/catalogue/referentiel?type=categories`,
     );
     expect(referentiel.ok()).toBe(true);
+  });
+
+  test("les images multiples sont gérées : principale, réordonnancement, suppression", async ({
+    page,
+  }) => {
+    const email = `boutiques-images-${Date.now()}@exemple.ci`;
+    await login(page, email, "MotDePasse123");
+    const created = await page.request.post("/api/shops", {
+      data: {
+        name: "MA BOUTIQUE",
+        platform: "jumia",
+        externalShopId: `E2E-IMG-${Date.now()}`,
+        country: "CI",
+        currency: "XOF",
+      },
+    });
+    const payload = (await created.json()) as { ok?: boolean; data?: { id: string } };
+    const shopId = payload.data?.id;
+
+    await gotoSafely(page, `/boutiques/produits/nouveau?shop=${shopId ?? ""}`);
+    await page.waitForLoadState("domcontentloaded");
+
+    // Le bloc images existe et le bouton d'envoi est bloqué tant qu'il n'y
+    // a pas d'image.
+    const champImage = page.getByLabel("Ajouter une image (adresse publique)");
+    await expect(champImage).toBeVisible();
+    await expect(page.getByRole("button", { name: /Envoyer à Jumia/ })).toBeDisabled();
+
+    // Deux images : la première est l'image principale.
+    await champImage.fill("https://example.test/premiere.jpg");
+    await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+    await champImage.fill("https://example.test/seconde.png");
+    await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+
+    const listeImages = page.getByTestId("image-liste");
+    const items = listeImages.getByTestId("image-liste-item");
+    await expect(items).toHaveCount(2);
+    // L'ordre est celui de l'ajout, et la première est la principale.
+    await expect(items.first()).toContainText("premiere.jpg");
+    await expect(items.first()).toContainText("Image principale");
+
+    // Réordonnancement : la seconde image peut devenir la principale.
+    await page.getByRole("button", { name: "Définir comme principale" }).click();
+    await expect(items.first()).toContainText("seconde.png");
+    await expect(items.first()).toContainText("Image principale");
+
+    // Le bouton « monter » de la première image est désactivé : elle est
+    // déjà en tête.
+    await expect(page.getByRole("button", { name: "Monter l'image 1" })).toBeDisabled();
+
+    // Suppression : l'image retirée disparaît de la liste.
+    await page.getByRole("button", { name: "Supprimer l'image 1" }).click();
+    await expect(items).toHaveCount(1);
+    await expect(items.first()).toContainText("premiere.jpg");
+
+    // Côté serveur : une image d'un format que Jumia refuse est rejetée.
+    const mauvaisFormat = await page.request.post(`/api/shops/${shopId}/produits/publications`, {
+      data: {
+        sellerSku: "SKU-IMG-1",
+        name: "Asperseur agricole rotatif en PVC 50 mm",
+        description:
+          "Asperseur professionnel rotatif 360 degres en PVC rigide, avec montage filete et debit regulier pour l'arrosage intensif des parcelles.",
+        brandCode: "1045133",
+        brandName: "Generic",
+        categoryCode: "1006931",
+        categoryName: "Sachima",
+        price: 8999,
+        currency: "XOF",
+        stock: 3,
+        images: [{ url: "https://example.test/photo.gif" }],
+        pointsForts: [],
+        attributes: [],
+      },
+    });
+    expect([409, 422]).toContain(mauvaisFormat.status());
+
+    // Aucune image du tout : refusé par le schéma.
+    const sansImage = await page.request.post(`/api/shops/${shopId}/produits/publications`, {
+      data: {
+        sellerSku: "SKU-IMG-2",
+        name: "Asperseur agricole rotatif en PVC 50 mm",
+        description:
+          "Asperseur professionnel rotatif 360 degres en PVC rigide, avec montage filete et debit regulier pour l'arrosage intensif des parcelles.",
+        brandCode: "1045133",
+        brandName: "Generic",
+        categoryCode: "1006931",
+        categoryName: "Sachima",
+        price: 8999,
+        currency: "XOF",
+        stock: 3,
+        images: [],
+        pointsForts: [],
+        attributes: [],
+      },
+    });
+    expect([400, 409, 422]).toContain(sansImage.status());
+
+    // Aucune publication créée.
+    const liste = await page.request.get(`/api/shops/${shopId}/produits/publications`);
+    const body = (await liste.json()) as { ok?: boolean; data?: { publications?: unknown[] } };
+    expect(body.data?.publications ?? []).toHaveLength(0);
   });
 });

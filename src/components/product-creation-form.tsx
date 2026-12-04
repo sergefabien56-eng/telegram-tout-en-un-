@@ -19,6 +19,16 @@ import {
   estObligatoirePourLaFiche as exigeDansLaFiche,
   libelleDe,
 } from "@/lib/product-fields";
+import {
+  IMAGE_NOMBRE_MAX,
+  IMAGE_NOMBRE_RECOMMANDE,
+  decrireImage,
+  estImagePrincipale,
+  nommerImageFichier,
+  recommanderImages,
+  verifierImages,
+  type ImageFiche,
+} from "@/lib/product-images-rules";
 import { controlerFiche, ordonnerAttributs } from "@/lib/product-preparation";
 
 type Shop = {
@@ -121,8 +131,10 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
   const [price, setPrice] = useState("");
   const [currency, setCurrency] = useState("XOF");
   const [stock, setStock] = useState("0");
-  const [imageUrl, setImageUrl] = useState("");
-  const [imageAttribution, setImageAttribution] = useState<string | null>(null);
+  /** Images de la fiche. La **première** est l'image principale (règle Jumia). */
+  const [images, setImages] = useState<ImageFiche[]>([]);
+  /** Adresse en cours de saisie pour ajouter une image. */
+  const [nouvelleImage, setNouvelleImage] = useState("");
 
   /** Attributs proposés par MIMI qui attendent une validation humaine. */
   const [propositionsAValider, setPropositionsAValider] = useState<Proposal[]>([]);
@@ -291,6 +303,79 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
     void loadAttributes(choix.code);
   }
 
+  /* ---------------------------------------------------------------------- */
+  /* Images                                                                  */
+  /* ---------------------------------------------------------------------- */
+
+  /** Ajoute une image à la fin de la liste. */
+  function ajouterImage(url: string, attribution?: string | null) {
+    const propre = url.trim();
+    if (!propre) return;
+    if (images.length >= IMAGE_NOMBRE_MAX) return;
+    setImages((prev) => [
+      ...prev,
+      {
+        url: propre,
+        largeur: null,
+        hauteur: null,
+        chargee: null,
+        attribution: attribution ?? null,
+      },
+    ]);
+    setNouvelleImage("");
+  }
+
+  /** Retire une image. */
+  function retirerImage(index: number) {
+    setImages((prev) => prev.filter((_, position) => position !== index));
+  }
+
+  /** Déplace une image d'un cran ; la première est l'image principale. */
+  function deplacerImage(index: number, delta: number) {
+    setImages((prev) => {
+      const cible = index + delta;
+      if (cible < 0 || cible >= prev.length) return prev;
+      const suivant = [...prev];
+      const deplacee = suivant[index];
+      const echangee = suivant[cible];
+      if (deplacee === undefined || echangee === undefined) return prev;
+      suivant[index] = echangee;
+      suivant[cible] = deplacee;
+      return suivant;
+    });
+  }
+
+  /** Place une image en première position : elle devient l'image principale. */
+  function definirPrincipale(index: number) {
+    setImages((prev) => {
+      if (index === 0) return prev;
+      const suivant = [...prev];
+      const choisie = suivant[index];
+      if (choisie === undefined) return prev;
+      suivant.splice(index, 1);
+      suivant.unshift(choisie);
+      return suivant;
+    });
+  }
+
+  /** Note le résultat du chargement d'une image (dimensions ou échec). */
+  function noterImage(index: number, resultat: { largeur: number; hauteur: number } | "erreur") {
+    setImages((prev) =>
+      prev.map((image, position) => {
+        if (position !== index) return image;
+        if (resultat === "erreur") {
+          return { ...image, chargee: false, largeur: null, hauteur: null };
+        }
+        return {
+          ...image,
+          chargee: true,
+          largeur: resultat.largeur,
+          hauteur: resultat.hauteur,
+        };
+      }),
+    );
+  }
+
   /**
    * Applique les propositions de MIMI.
    *
@@ -336,7 +421,9 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
           price: Number(price),
           currency,
           stock: Number(stock),
-          imageUrl,
+          images: images
+            .filter((image) => image.url.trim() !== "")
+            .map((image) => ({ url: image.url.trim() })),
           pointsForts: pointsForts.filter((puce) => puce.trim() !== ""),
           attributes: Object.entries(attributeValues)
             .filter(([, value]) => value.trim() !== "")
@@ -360,8 +447,7 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
       setSellerSku("");
       setDescription("");
       setPointsForts([]);
-      setImageUrl("");
-      setImageAttribution(null);
+      setImages([]);
       setPropositionsAValider([]);
       setConfirmation(false);
       await loadPublications();
@@ -425,13 +511,19 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
 
   const validationsManquantes = propositionsAValider.filter((row) => validees[row.field] !== true);
 
+  // Contrôle des images : ici on **mesure** réellement chaque image, donc
+  // les dimensions sont vérifiées.
+  const problemesImages = useMemo(() => verifierImages(images, { avecDimensions: true }), [images]);
+  const recommandationsImages = useMemo(() => recommanderImages(images), [images]);
+
   const complet = Boolean(
     boutique &&
     category &&
     sellerSku.trim() &&
     Number(price) > 0 &&
-    imageUrl.trim() &&
+    images.length > 0 &&
     problemes.length === 0 &&
+    problemesImages.length === 0 &&
     validationsManquantes.length === 0 &&
     confirmation,
   );
@@ -514,8 +606,15 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
             onApplyDescription={setDescription}
             onApplyProposals={appliquerPropositions}
             onApplyImage={(url, attribution) => {
-              setImageUrl(url);
-              setImageAttribution(attribution);
+              // L'image choisie par le vendeur devient l'image principale :
+              // c'est la première de la liste, donc celle que Jumia retient.
+              setImages((prev) => {
+                const suivante = [
+                  { url, largeur: null, hauteur: null, chargee: null, attribution },
+                  ...prev,
+                ];
+                return suivante.slice(0, IMAGE_NOMBRE_MAX);
+              });
             }}
             onApplyCategory={(choice) =>
               choisirCategorie({
@@ -675,21 +774,151 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
               className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
             />
           </label>
-          <label className="block text-xs font-medium text-muted">
-            Image principale (adresse publique)
-            <input
-              type="url"
-              value={imageUrl}
-              onChange={(event) => setImageUrl(event.target.value)}
-              placeholder="https://…"
-              className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
-            />
-          </label>
-          {imageAttribution ? (
-            <p className="text-[11px] text-muted sm:col-span-2">
-              Attribution de l&apos;image à conserver : « {imageAttribution} »
+          {/* Images : plusieurs, avec aperçu, image principale, réordonnancement
+              et suppression. Les règles sont celles de Jumia : format JPEG/JPG/PNG,
+              entre 200 et 3000 px sur chaque côté. */}
+          <div className="sm:col-span-2">
+            <p className="text-xs font-medium text-muted">
+              Images du produit{" "}
+              <span className="text-[11px] font-normal text-muted">
+                ({images.length}/{IMAGE_NOMBRE_MAX} — Jumia en recommande {IMAGE_NOMBRE_RECOMMANDE})
+              </span>
             </p>
-          ) : null}
+            <p className="mt-1 text-[11px] text-muted">
+              Jumia récupère chaque image à son adresse : la <strong>première</strong> est
+              l&apos;image principale. Formats acceptés : JPEG, JPG, PNG — entre 500 et 3000 px sur
+              chaque côté.
+            </p>
+
+            {images.length > 0 ? (
+              <ul className="mt-3 space-y-2" data-testid="image-liste">
+                {images.map((image, index) => {
+                  const principale = estImagePrincipale(index);
+                  return (
+                    <li
+                      key={`${image.url}-${index}`}
+                      data-testid="image-liste-item"
+                      className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-2"
+                    >
+                      {/* Aperçu : c'est le navigateur qui charge réellement
+                          l'image, et qui mesure ses dimensions. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={image.url}
+                        alt={`Image ${index + 1} du produit`}
+                        onLoad={(event) =>
+                          noterImage(index, {
+                            largeur: event.currentTarget.naturalWidth,
+                            hauteur: event.currentTarget.naturalHeight,
+                          })
+                        }
+                        onError={() => noterImage(index, "erreur")}
+                        className="h-16 w-16 shrink-0 rounded border border-border bg-surface object-contain"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[11px] text-muted">{image.url}</p>
+                        <p className="text-[11px] text-muted">
+                          {principale ? "Image principale" : `Image ${index + 1}`} —{" "}
+                          {decrireImage(image)}
+                        </p>
+                        <p className="text-[11px] text-muted">
+                          Nom de fichier conseillé : {nommerImageFichier(sellerSku, index)}
+                        </p>
+                        {image.attribution ? (
+                          <p className="text-[11px] text-muted">
+                            Attribution à conserver : « {image.attribution} »
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {!principale ? (
+                          <button
+                            type="button"
+                            onClick={() => definirPrincipale(index)}
+                            className="focusable rounded-lg border border-border px-2 py-1.5 text-[11px] font-medium text-night hover:bg-surface"
+                          >
+                            Définir comme principale
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => deplacerImage(index, -1)}
+                          disabled={index === 0}
+                          aria-label={`Monter l'image ${index + 1}`}
+                          className="focusable rounded-lg border border-border p-1.5 text-night hover:bg-surface disabled:opacity-40"
+                        >
+                          <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deplacerImage(index, 1)}
+                          disabled={index === images.length - 1}
+                          aria-label={`Descendre l'image ${index + 1}`}
+                          className="focusable rounded-lg border border-border p-1.5 text-night hover:bg-surface disabled:opacity-40"
+                        >
+                          <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => retirerImage(index)}
+                          aria-label={`Supprimer l'image ${index + 1}`}
+                          className="focusable rounded-lg border border-border p-1.5 text-danger hover:bg-surface"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="mt-2 text-[11px] text-muted">
+                Aucune image : la fiche ne peut pas partir. Jumia exige une image principale.
+              </p>
+            )}
+
+            <div className="mt-3 flex flex-wrap items-end gap-2">
+              <label className="min-w-64 flex-1 text-xs font-medium text-muted">
+                Ajouter une image (adresse publique)
+                <input
+                  type="url"
+                  value={nouvelleImage}
+                  onChange={(event) => setNouvelleImage(event.target.value)}
+                  placeholder="https://…/photo.jpg"
+                  className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => ajouterImage(nouvelleImage)}
+                disabled={nouvelleImage.trim() === "" || images.length >= IMAGE_NOMBRE_MAX}
+                className="focusable inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-medium text-night hover:bg-surface disabled:opacity-60"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Ajouter
+              </button>
+            </div>
+
+            {problemesImages.length > 0 ? (
+              <ul className="mt-2 space-y-1">
+                {problemesImages.map((probleme) => (
+                  <li key={probleme.champ} className="text-[11px] text-danger">
+                    {probleme.raison}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            {recommandationsImages.length > 0 ? (
+              <ul className="mt-2 space-y-1">
+                {recommandationsImages.map((recommandation) => (
+                  <li key={recommandation} className="text-[11px] text-muted">
+                    {recommandation}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
           <label className="block text-xs font-medium text-muted sm:col-span-2">
             Description
             <textarea
@@ -967,14 +1196,24 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
           </div>
         ) : null}
 
-        {imageUrl ? (
+        {images.length > 0 ? (
           <div className="mt-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={imageUrl}
-              alt="Aperçu de l'image du produit"
-              className="h-40 w-full max-w-xs rounded-lg border border-border object-contain"
-            />
+            <p className="text-xs font-medium text-muted">Aperçu des images</p>
+            <ul className="mt-2 flex flex-wrap gap-2" data-testid="image-apercu-liste">
+              {images.map((image, index) => (
+                <li key={`${image.url}-apercu-${index}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={image.url}
+                    alt={`Aperçu de l'image ${index + 1} du produit`}
+                    className="h-24 w-24 rounded-lg border border-border bg-surface object-contain"
+                  />
+                  {estImagePrincipale(index) ? (
+                    <p className="mt-1 text-center text-[11px] text-muted">Principale</p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
           </div>
         ) : (
           <p className="mt-4 text-xs text-muted">

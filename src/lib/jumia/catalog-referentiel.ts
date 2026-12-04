@@ -387,7 +387,14 @@ export const productCreationSchema = z.object({
   price: z.number().positive("Le prix doit être supérieur à zéro."),
   currency: z.string().trim().min(2).max(8),
   stock: z.number().int().min(0, "Le stock ne peut pas être négatif."),
-  imageUrl: z.string().trim().url("L'adresse de l'image principale est invalide."),
+  /**
+   * Images de la fiche. Jumia récupère chaque image à son adresse : la
+   * première est l'image principale.
+   */
+  images: z
+    .array(z.object({ url: z.string().trim().min(1) }))
+    .min(1, "Au moins une image est obligatoire : Jumia exige une image principale.")
+    .max(8, "Jumia accepte au plus 8 images."),
   /** Points forts, saisis comme puces puis convertis en liste HTML. */
   pointsForts: z.array(z.string().trim().max(500)).max(20).default([]),
   attributes: z

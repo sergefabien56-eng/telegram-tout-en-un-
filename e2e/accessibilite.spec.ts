@@ -246,6 +246,16 @@ test.describe.serial("accessibilité des pages connectées", () => {
     await page.getByRole("textbox", { name: "Point fort 1", exact: true }).fill("Première puce");
     await page.getByRole("button", { name: "Descendre le point fort 1" }).click();
     await expectNoViolations(page, "ajouter un produit (points forts)");
+
+    // Le bloc images : plusieurs images, principale, déplacement et
+    // suppression, avec des boutons nommés et des images décrites.
+    const champImage = page.getByLabel("Ajouter une image (adresse publique)");
+    await champImage.fill("https://exemple.test/premiere.jpg");
+    await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+    await champImage.fill("https://exemple.test/seconde.png");
+    await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+    await expect(page.getByTestId("image-liste-item")).toHaveCount(2);
+    await expectNoViolations(page, "ajouter un produit (images)");
   });
 
   test("les actions rapides se ferment à Échap et rendent le focus", async ({ page }) => {
