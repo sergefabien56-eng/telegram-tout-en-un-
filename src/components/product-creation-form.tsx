@@ -30,6 +30,7 @@ import {
   type ImageFiche,
 } from "@/lib/product-images-rules";
 import { controlerFiche, ordonnerAttributs } from "@/lib/product-preparation";
+import { DEPLOIEMENT_BOUTIQUES_MAX } from "@/lib/product-deployment";
 import {
   VARIANTES_NOMBRE_MAX,
   ajouterVariante,
@@ -100,6 +101,17 @@ type Proposal = {
   reason: string;
 };
 
+/** Résultat du déploiement pour une boutique. */
+type ResultatCible = {
+  shopId: string;
+  nom: string;
+  statut: "envoyee" | "refusee" | "erreur_technique";
+  message: string;
+  details: string[];
+  feedId: string | null;
+  publicationId: string | null;
+};
+
 /**
  * Les champs affichés ne sont **pas** une liste supposée : ils sont dérivés
  * de l'ensemble d'attributs réellement renvoyé par Jumia pour la catégorie
@@ -123,6 +135,20 @@ const MARQUES_OFFICIELLES = [
 export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?: string }) {
   const [shops, setShops] = useState<Shop[]>([]);
   const [shopId, setShopId] = useState(shopIdPreselected ?? "");
+  /**
+   * Boutiques **additionnelles** visées par le déploiement.
+   *
+   * La boutique de référence (`shopId`) porte le contenu de la fiche ; les
+   * autres reçoivent **le même produit**, avec leur propre prix, leur propre
+   * stock et leur propre devise.
+   */
+  const [cibles, setCibles] = useState<string[]>([]);
+  /** Personnalisation par boutique : prix et stock réglés pour chacune. */
+  const [personnalisations, setPersonnalisations] = useState<
+    Record<string, { price: string; stock: string }>
+  >({});
+  /** Résultats du dernier déploiement, boutique par boutique. */
+  const [resultats, setResultats] = useState<ResultatCible[]>([]);
   const [catalogue, setCatalogue] = useState<CatalogState | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryQuery, setCategoryQuery] = useState("");
@@ -192,6 +218,12 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
   const sellerSku = variantes[0]?.sellerSku ?? "";
   const price = variantes[0]?.price ?? "";
   const stock = variantes[0]?.stock ?? "";
+
+  /** Les autres boutiques accessibles : elles peuvent recevoir la fiche. */
+  const boutiquesCandidates = useMemo(
+    () => shops.filter((shop) => shop.id !== shopId),
+    [shops, shopId],
+  );
 
   /** Modifie une ligne de variante. */
   function majVariante(index: number, changement: Partial<VarianteLigne>) {
@@ -456,59 +488,86 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
     setConfirmation(false);
   }
 
+  /**
+   * Déploie la fiche sur toutes les boutiques visées.
+   *
+   * Chaque boutique est traitée **seule** : le serveur renvoie un résultat
+   * par boutique, et l'écran les affiche tels quels — un échec de l'une
+   * n'est jamais présenté comme un échec des autres.
+   */
   async function envoyer() {
     // Garde-fou : la boutique doit exister dans la liste réellement chargée.
     if (!shopId || !boutique) return;
     setBusy(true);
     setMessage(null);
     setError(null);
+    setResultats([]);
     try {
-      const response = await fetch(`/api/shops/${shopId}/produits/publications`, {
+      const ciblesEnvoyees = [
+        {
+          shopId,
+          price: Number(price),
+          stock: Number(stock),
+        },
+        ...cibles.map((id) => ({
+          shopId: id,
+          price: Number(personnalisations[id]?.price ?? price),
+          stock: Number(personnalisations[id]?.stock ?? stock),
+        })),
+      ];
+
+      const response = await fetch("/api/produits/deployer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name,
-          sellerSku,
-          description,
-          brandCode,
-          brandName,
-          categoryCode: String(category?.code ?? ""),
-          categoryName: category?.name ?? "",
-          price: Number(price),
-          currency,
-          stock: Number(stock),
-          images: images
-            .filter((image) => image.url.trim() !== "")
-            .map((image) => ({ url: image.url.trim() })),
-          // Variantes : la première est la fiche mère. Quand la catégorie
-          // n'a pas d'attribut de variation, la fiche reste simple : c'est
-          // Jumia qui décide du regroupement, pas l'application.
-          variants: attributVariation
-            ? variantes.map((ligne) => ({
-                valeur: ligne.valeur.trim(),
-                sellerSku: ligne.sellerSku.trim(),
-                price: Number(ligne.price),
-                stock: Number(ligne.stock),
-              }))
-            : [],
-          pointsForts: pointsForts.filter((puce) => puce.trim() !== ""),
-          attributes: Object.entries(attributeValues)
-            .filter(([, value]) => value.trim() !== "")
-            .map(([key, value]) => ({ name: key, value })),
+          contenu: {
+            name,
+            description,
+            brandCode,
+            brandName,
+            categoryCode: String(category?.code ?? ""),
+            categoryName: category?.name ?? "",
+            images: images
+              .filter((image) => image.url.trim() !== "")
+              .map((image) => ({ url: image.url.trim() })),
+            // Variantes : la première est la fiche mère. Quand la catégorie
+            // n'a pas d'attribut de variation, la fiche reste simple : c'est
+            // Jumia qui décide du regroupement, pas l'application.
+            variants: attributVariation
+              ? variantes.map((ligne) => ({
+                  valeur: ligne.valeur.trim(),
+                  sellerSku: ligne.sellerSku.trim(),
+                  price: Number(ligne.price),
+                  stock: Number(ligne.stock),
+                }))
+              : [],
+            pointsForts: pointsForts.filter((puce) => puce.trim() !== ""),
+            attributes: Object.entries(attributeValues)
+              .filter(([, value]) => value.trim() !== "")
+              .map(([key, value]) => ({ name: key, value })),
+          },
+          cibles: ciblesEnvoyees,
         }),
       });
       const payload = (await response.json().catch(() => null)) as {
         ok?: boolean;
         error?: string;
-        data?: { message?: string };
+        data?: {
+          resultats?: ResultatCible[];
+          resume?: { envoyees: number; refusees: number; erreurs: number; total: number };
+        };
       } | null;
       if (!response.ok || !payload?.ok) {
         setError(payload?.error ?? "Envoi impossible.");
         return;
       }
+      const resultats = payload.data?.resultats ?? [];
+      setResultats(resultats);
+      const resume = payload.data?.resume;
       setMessage(
-        payload.data?.message ??
-          "Demande envoyée. Le produit n'est pas encore publié : le traitement et le contrôle qualité sont en cours.",
+        resume && resume.total > 0 && resume.envoyees === resume.total
+          ? `Demande envoyée pour les ${resume.envoyees} boutique(s). Le produit n'est pas encore publié : le traitement et le contrôle qualité sont en cours.`
+          : `Déploiement terminé : ${resume?.envoyees ?? 0} boutique(s) sur ${resume?.total ?? 0} ont reçu la demande.`,
       );
       setName("");
       setVariantes([ligneVarianteVide()]);
@@ -620,13 +679,14 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
       ) : null}
 
       <section className="card p-5">
-        <h2 className="text-sm font-semibold text-night">1 · Boutique</h2>
+        <h2 className="text-sm font-semibold text-night">1 · Boutiques</h2>
         <p className="mt-1 text-xs text-muted">
           Un produit est toujours rattaché à une boutique : il est publié sur le compte vendeur de
-          cette boutique.
+          cette boutique. La même fiche peut être déployée sur plusieurs boutiques — chacune a son
+          prix, son stock et sa devise.
         </p>
         <label className="mt-3 block text-xs font-medium text-muted">
-          Boutique
+          Boutique de référence
           <select
             value={shopId}
             onChange={(event) => {
@@ -636,6 +696,7 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
               setAttributeValues({});
               setPropositionsAValider([]);
               setConfirmation(false);
+              setResultats([]);
             }}
             className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
           >
@@ -654,6 +715,98 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
             Cette boutique n&apos;est rattachée à aucune boutique Jumia : rattachez-la avant de
             publier un produit.
           </p>
+        ) : null}
+
+        {/* Boutiques additionnelles : la même fiche, un prix et un stock par
+            boutique. Une boutique écartée n'empêche pas les autres de partir. */}
+        {boutique && boutiquesCandidates.length > 0 ? (
+          <div className="mt-4" data-testid="bloc-cibles">
+            <p className="text-xs font-medium text-muted">
+              Déployer aussi sur{" "}
+              <span className="text-[11px] font-normal text-muted">
+                ({cibles.length}/{DEPLOIEMENT_BOUTIQUES_MAX})
+              </span>
+            </p>
+            <ul className="mt-2 space-y-2">
+              {boutiquesCandidates.map((shop) => {
+                const coche = cibles.includes(shop.id);
+                const reglages = personnalisations[shop.id];
+                return (
+                  <li
+                    key={shop.id}
+                    className="rounded-lg border border-border p-3"
+                    data-testid="ligne-cible"
+                  >
+                    <label className="flex items-start gap-2 text-xs font-medium text-muted">
+                      <input
+                        type="checkbox"
+                        checked={coche}
+                        onChange={(event) => {
+                          setConfirmation(false);
+                          setResultats([]);
+                          setCibles((prev) =>
+                            event.target.checked
+                              ? [...prev, shop.id].slice(0, DEPLOIEMENT_BOUTIQUES_MAX)
+                              : prev.filter((id) => id !== shop.id),
+                          );
+                        }}
+                        className="focusable mt-0.5 h-4 w-4 rounded border-border"
+                      />
+                      <span>
+                        {shop.name}
+                        <span className="block text-[11px] font-normal text-muted">
+                          {shop.remoteShopId
+                            ? `Devise : ${shop.currency}`
+                            : "Non rattachée à Jumia : elle sera signalée, sans bloquer les autres."}
+                        </span>
+                      </span>
+                    </label>
+                    {coche ? (
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        <label className="block text-xs font-medium text-muted">
+                          Prix ({shop.currency})
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={reglages?.price ?? price}
+                            onChange={(event) =>
+                              setPersonnalisations((prev) => ({
+                                ...prev,
+                                [shop.id]: {
+                                  price: event.target.value,
+                                  stock: prev[shop.id]?.stock ?? stock,
+                                },
+                              }))
+                            }
+                            className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                          />
+                        </label>
+                        <label className="block text-xs font-medium text-muted">
+                          Stock
+                          <input
+                            type="number"
+                            min={0}
+                            value={reglages?.stock ?? stock}
+                            onChange={(event) =>
+                              setPersonnalisations((prev) => ({
+                                ...prev,
+                                [shop.id]: {
+                                  price: prev[shop.id]?.price ?? price,
+                                  stock: event.target.value,
+                                },
+                              }))
+                            }
+                            className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                          />
+                        </label>
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         ) : null}
         {!boutique && shops.length === 0 ? (
           <p className="mt-2 text-xs text-muted">
@@ -1533,6 +1686,11 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
           est traité en arrière-plan, puis la fiche passe un contrôle qualité. Le produit ne sera
           affiché comme « publié » qu&apos;après vérification dans le catalogue Jumia.
         </p>
+        <p className="mt-1 text-xs text-muted">
+          {cibles.length > 0
+            ? `Cette fiche sera déployée sur ${cibles.length + 1} boutique(s). Chaque boutique est traitée séparément : l'échec de l'une n'empêche pas les autres de partir.`
+            : "Cette fiche sera déployée sur la boutique de référence."}
+        </p>
         <button
           type="button"
           onClick={() => void envoyer()}
@@ -1540,7 +1698,11 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
           className="focusable mt-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Send className="h-4 w-4" aria-hidden="true" />
-          {busy ? "Envoi en cours…" : "Envoyer à Jumia"}
+          {busy
+            ? "Déploiement en cours…"
+            : cibles.length > 0
+              ? `Déployer sur ${cibles.length + 1} boutique(s)`
+              : "Déployer sur Jumia"}
         </button>
         {!complet ? (
           <p className="mt-2 text-xs text-muted">
@@ -1556,6 +1718,49 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
                   .join(", ")}.`
               : ""}
           </p>
+        ) : null}
+
+        {/* Résultat du déploiement, boutique par boutique. */}
+        {resultats.length > 0 ? (
+          <div className="mt-4" data-testid="resultats-deploiement">
+            <p className="text-xs font-medium text-muted">Résultat par boutique</p>
+            <ul className="mt-2 space-y-2">
+              {resultats.map((resultat) => (
+                <li
+                  key={resultat.shopId}
+                  data-testid="resultat-boutique"
+                  className="rounded-lg border border-border p-3"
+                >
+                  <p className="text-xs font-semibold text-night">{resultat.nom}</p>
+                  <p
+                    className={`mt-1 text-[11px] ${
+                      resultat.statut === "envoyee"
+                        ? "text-success"
+                        : resultat.statut === "refusee"
+                          ? "text-danger"
+                          : "text-warning"
+                    }`}
+                  >
+                    {resultat.statut === "envoyee"
+                      ? "Demande envoyée"
+                      : resultat.statut === "refusee"
+                        ? "Refusée"
+                        : "Incident technique"}{" "}
+                    — {resultat.message}
+                  </p>
+                  {resultat.details.length > 0 ? (
+                    <ul className="mt-1 space-y-0.5">
+                      {resultat.details.map((detail) => (
+                        <li key={detail} className="text-[11px] text-muted">
+                          {detail}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
       </section>
 

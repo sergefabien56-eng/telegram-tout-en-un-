@@ -162,6 +162,13 @@
       "when": 1796082408431,
       "tag": "0022_audit_shop_rattachement",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796409700947,
+      "tag": "0023_product_drafts",
+      "breakpoints": true
     }
   ]
 }

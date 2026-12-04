@@ -48,6 +48,7 @@ export type AuditAction =
   | "product.purchase_price_updated"
   | "shop.catalog_refreshed"
   | "product.publication_requested"
+  | "product.deployment_requested"
   | "accounting.expense_created"
   | "accounting.expense_updated"
   | "accounting.expense_deleted"
@@ -56,7 +57,14 @@ export type AuditAction =
   | "accounting.purchase_deleted"
   | "accounting.reconciliation_snapshotted";
 
-export type AuditResult = "success" | "failure" | "blocked";
+/**
+ * Résultat d'une action tracée.
+ *
+ * `partial` est réservé aux déploiement **multiboutique** : une partie des
+ * boutiques est partie, une autre non. C'est distinct de `success` (tout est
+ * parti) et de `failure` (rien n'est parti).
+ */
+export type AuditResult = "success" | "partial" | "failure" | "blocked";
 
 export async function audit(params: {
   action: AuditAction;

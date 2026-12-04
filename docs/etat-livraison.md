@@ -1,5 +1,68 @@
 # État de livraison — 25/11/2026
 
+## Lot 3 — « Ajouter un produit » : déploiement multiboutique (22/11/2026)
+
+Une fiche ne pouvait viser qu'**une** boutique. Le Lot 3 permet de déployer **le même produit sur
+plusieurs boutiques**, chacune avec son prix, son stock et sa devise, et traite chaque boutique
+**séparément**.
+
+### Principe : chaque boutique se débrouille seule
+
+| Situation                                        | Effet                                                                |
+| ------------------------------------------------ | -------------------------------------------------------------------- |
+| Boutique sans permission `products:write`        | **écartée**, motif explicite — elle n'empêche aucune autre de partir |
+| Boutique non rattachée à Jumia                   | **écartée**, motif explicite                                         |
+| Catégorie inconnue du référentiel de la boutique | **écartée**, motif explicite                                         |
+| Fiche incomplète pour **sa** catégorie           | **refusée**, avec le détail de ce qui manque                         |
+| Images non conformes                             | **refusée**, avec le détail                                          |
+| SKU déjà envoyé ou déjà au catalogue             | **refusée**, pour cette boutique                                     |
+| Incident technique (réseau, quota, plateforme)   | **erreur technique**, distincte d'un refus de fond                   |
+
+Le résumé du déploiement dit explicitement s'il a été **complet** ou **partiel** : un échec
+partiel n'est jamais présenté comme un succès.
+
+### Ce qui a été fait
+
+| Élément                             | Détail                                                                                                                       |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `src/db/schema.ts`                  | Nouvelle table `product_drafts` : le **contenu commun** du brouillon, les **cibles** avec leur état, et l'état global        |
+| Migration `0023_product_drafts.sql` | Table, clé étrangère vers `users`, index sur `(owner_user_id, created_at)`                                                   |
+| `src/lib/product-deployment.ts`     | Règles **pures** partagées client/serveur : évaluation d'éligibilité, résumé, limite de boutiques                            |
+| `src/lib/product-deployments.ts`    | Exécution : revalidation **par destination**, envoi d'un flux par boutique, enregistrement du brouillon et des publications  |
+| `POST /api/produits/deployer`       | Route **multi-boutique** : un résultat par boutique, avec son motif, son flux et sa publication                              |
+| Formulaire                          | Section « 1 · Boutiques » : boutique de référence, puis **« Déployer aussi sur »** avec prix et stock propres à chaque cible |
+| Restitution                         | Le résultat de chaque boutique est affiché tel quel : « Demande envoyée », « Refusée », « Incident technique »               |
+
+### Points de conception
+
+- **Le contenu est commun, la personnalisation ne l'est pas.** Nom, description, points forts,
+  images, attributs et variantes sont les mêmes partout ; le prix, le stock et la devise sont réglés
+  **boutique par boutique** — une boutique se vend à son propre prix et vit dans la devise de son
+  pays.
+- **Un flux par boutique.** L'API Jumia porte une boutique par requête (`shopId` dans la charge
+  utile) : le déploiement envoie donc **un flux par boutique**, ce qui donne un suivi indépendant
+  par boutique (`product_publications` est déjà indexé par boutique).
+- **Un seul ensemble d'attributs lu par ensemble.** Le même `attributeSetSid` sert à toutes les
+  boutiques : il n'est lu qu'une fois par déploiement, ce qui évite de multiplier les appels
+  (la plateforme plafonne à 4 requêtes/seconde et 200 par minute).
+- **Garde locale** : 20 boutiques maximum par déploiement, et une boutique visée deux fois n'est
+  traitée qu'une fois.
+- **Traçabilité** : le déploiement est enregistré dans `product_drafts` (contenu, cibles, état de
+  chaque cible, état global `brouillon` / `deploye` / `partiel`). L'audit distingue désormais
+  `success`, `partial` et `failure`.
+
+### Tests
+
+- `src/lib/__tests__/product-deployment.test.ts` — **12 tests** nouveaux (éligibilité, ordre des
+  motifs, résumé complet/partiel, distinction refus / incident).
+- `e2e/publication-produit-jumia.spec.ts` — scénario ajouté : deux cibles traitées séparément
+  (l'une refusée pour son rattachement, l'autre pour ses permissions), cible dupliquée traitée une
+  seule fois, refus sans cible et sans image ; aucune publication créée.
+- Suite Vitest complète : **631 réussis / 7 ignorés**, 0 échec. Suite E2E : **134/134 verts**.
+  Typecheck, lint, build verts.
+
+**Aucune publication Jumia n'a été déclenchée.** `product_publications` reste à **0 ligne**.
+
 ## Lot 2 — « Ajouter un produit » : variantes (22/11/2026)
 
 Le formulaire n'envoyait qu'**une** fiche, avec `variation: "1"` en dur. Or l'API Jumia exige,

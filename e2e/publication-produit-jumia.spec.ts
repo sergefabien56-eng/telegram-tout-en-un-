@@ -30,9 +30,9 @@ test.describe.serial("Publication de produit Jumia", () => {
     await page.waitForLoadState("domcontentloaded");
 
     // Aucune boutique n'est choisie d'office : le vendeur doit la désigner.
-    await expect(page.locator("main").getByLabel("Boutique")).toHaveValue("");
+    await expect(page.locator("main").getByLabel("Boutique de référence")).toHaveValue("");
     await expect(page.getByText("Choisissez la boutique qui portera ce produit")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Envoyer à Jumia/ })).toBeDisabled();
+    await expect(page.getByRole("button", { name: /Déployer sur Jumia/ })).toBeDisabled();
   });
 
   test("l'assistant MIMI n'invente rien et le serveur refuse un envoi incomplet", async ({
@@ -63,7 +63,7 @@ test.describe.serial("Publication de produit Jumia", () => {
 
     // Le bouton d'envoi reste désactivé tant que la fiche est incomplète :
     // aucun faux succès possible.
-    const envoyer = page.getByRole("button", { name: /Envoyer à Jumia/ });
+    const envoyer = page.getByRole("button", { name: /Déployer sur Jumia/ });
     await expect(envoyer).toBeDisabled();
 
     // Le serveur refuse une fiche invalide (attributs manquants, SKU absent).
@@ -223,7 +223,7 @@ test.describe.serial("Publication de produit Jumia", () => {
     // a pas d'image.
     const champImage = page.getByLabel("Ajouter une image (adresse publique)");
     await expect(champImage).toBeVisible();
-    await expect(page.getByRole("button", { name: /Envoyer à Jumia/ })).toBeDisabled();
+    await expect(page.getByRole("button", { name: /Déployer sur Jumia/ })).toBeDisabled();
 
     // Deux images : la première est l'image principale.
     await champImage.fill("https://example.test/premiere.jpg");
@@ -377,6 +377,112 @@ test.describe.serial("Publication de produit Jumia", () => {
       },
     });
     expect([400, 409, 422]).toContain(prixNul.status());
+
+    // Aucune publication créée.
+    const liste = await page.request.get(`/api/shops/${shopId}/produits/publications`);
+    const body = (await liste.json()) as { ok?: boolean; data?: { publications?: unknown[] } };
+    expect(body.data?.publications ?? []).toHaveLength(0);
+  });
+
+  test("le déploiement multiboutique traite chaque boutique séparément", async ({ page }) => {
+    const email = `boutiques-deploiement-${Date.now()}@exemple.ci`;
+    await login(page, email, "MotDePasse123");
+    const created = await page.request.post("/api/shops", {
+      data: {
+        name: "MA BOUTIQUE",
+        platform: "jumia",
+        externalShopId: `E2E-DEP-${Date.now()}`,
+        country: "CI",
+        currency: "XOF",
+      },
+    });
+    const payload = (await created.json()) as { ok?: boolean; data?: { id: string } };
+    const shopId = payload.data?.id;
+
+    const contenu = {
+      name: "Asperseur agricole rotatif en PVC 50 mm",
+      description:
+        "Asperseur professionnel rotatif 360 degres en PVC rigide, avec montage filete et debit regulier pour l'arrosage intensif des parcelles.",
+      brandCode: "1045133",
+      brandName: "Generic",
+      categoryCode: "1006931",
+      categoryName: "Sachima",
+      images: [{ url: "https://example.test/image.jpg" }],
+      attributes: [],
+      variants: [],
+      pointsForts: ["Rotatif 360", "Corps PVC", "Diametre 50 mm", "Montage filete"],
+    };
+
+    // Deux cibles : la boutique du vendeur, et une boutique qui n'est pas
+    // la sienne. Chacune doit être traitée **pour elle-même** : l'échec de
+    // l'une n'empêche pas l'autre d'être examinée.
+    const deploiement = await page.request.post("/api/produits/deployer", {
+      data: {
+        contenu,
+        cibles: [
+          { shopId, price: 8999, stock: 3 },
+          { shopId: "00000000-0000-0000-0000-000000000000", price: 9999, stock: 1 },
+        ],
+      },
+    });
+    expect(deploiement.ok()).toBe(true);
+    const corps = (await deploiement.json()) as {
+      ok?: boolean;
+      data?: {
+        brouillonId?: string;
+        resultats?: {
+          shopId: string;
+          statut: string;
+          message: string;
+          details: string[];
+        }[];
+        resume?: { envoyees: number; refusees: number; erreurs: number; total: number };
+      };
+    };
+
+    const resultats = corps.data?.resultats ?? [];
+    expect(resultats).toHaveLength(2);
+    // Chaque boutique a son propre résultat, avec son propre motif.
+    expect(resultats[0]?.shopId).toBe(shopId);
+    expect(resultats[0]?.message).toContain("non rattachée");
+    expect(resultats[1]?.shopId).toBe("00000000-0000-0000-0000-000000000000");
+    expect(resultats[1]?.message).toContain("Permission insuffisante");
+    // Aucune boutique n'estelte « envoyée » : le résumé ne ment pas.
+    expect(corps.data?.resume?.envoyees).toBe(0);
+    expect(corps.data?.resume?.total).toBe(2);
+    expect(corps.data?.resume?.tout_est_parti).toBe(false);
+    // Le brouillon du déploiement est enregistré.
+    expect(corps.data?.brouillonId).toBeTruthy();
+
+    // Une cible dupliquée n'est traitée qu'une fois.
+    const doublon = await page.request.post("/api/produits/deployer", {
+      data: {
+        contenu,
+        cibles: [
+          { shopId, price: 8999, stock: 3 },
+          { shopId, price: 9999, stock: 5 },
+        ],
+      },
+    });
+    const corpsDoublon = (await doublon.json()) as {
+      data?: { resultats?: { shopId: string }[] };
+    };
+    expect(corpsDoublon.data?.resultats ?? []).toHaveLength(1);
+
+    // Sans cible, la requête est refusée.
+    const sansCible = await page.request.post("/api/produits/deployer", {
+      data: { contenu, cibles: [] },
+    });
+    expect(sansCible.status()).toBe(422);
+
+    // Une fiche sans image est refusée.
+    const sansImage = await page.request.post("/api/produits/deployer", {
+      data: {
+        contenu: { ...contenu, images: [] },
+        cibles: [{ shopId, price: 8999, stock: 3 }],
+      },
+    });
+    expect(sansImage.status()).toBe(422);
 
     // Aucune publication créée.
     const liste = await page.request.get(`/api/shops/${shopId}/produits/publications`);

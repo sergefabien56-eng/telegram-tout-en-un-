@@ -444,9 +444,7 @@ export const orderAlerts = pgTable(
     /** `active` ou `resolved`. */
     status: text("status").notNull().default("active"),
     /** Instant de la première détection (jamais modifié ensuite). */
-    firstDetectedAt: timestamp("first_detected_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    firstDetectedAt: timestamp("first_detected_at", { withTimezone: true }).notNull().defaultNow(),
     /** Dernière mise à jour du contenu ou de la priorité. */
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     /** Instant de résolution, si l'alerte a été résolue. */
@@ -790,6 +788,42 @@ export const productPublications = pgTable(
     index("product_publications_shop_idx").on(t.shopId, t.submittedAt),
     index("product_publications_sku_idx").on(t.shopId, t.sellerSku),
   ],
+);
+
+/**
+ * BROUILLON DE PRODUIT — une fiche, plusieurs boutiques.
+ *
+ * Le **contenu** (nom, description, points forts, images, attributs,
+ * variantes) est commun à toutes les cibles : c'est le même produit. Seule
+ * la **personnalisation** change d'une boutique à l'autre (prix, stock,
+ * devise), parce qu'une boutique se vend à son propre prix et vit dans sa
+ * propre devise.
+ *
+ * L'état de chaque cible est conservé dans la même ligne : un déploiement
+ * est un tout, mais chaque boutique se débrouille **seule** — l'échec de
+ * l'une n'empêche pas les autres de partir, et chacune est suivie
+ * séparément.
+ */
+export const productDrafts = pgTable(
+  "product_drafts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ownerUserId: uuid("owner_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Contenu commun de la fiche (JSON). */
+    content: jsonb("content").notNull(),
+    /**
+     * Cibles et leur état (JSON) : `shopId`, `price`, `stock`, `currency`,
+     * `statut` et `motif` (pourquoi la cible a été écartée ou refusée).
+     */
+    targets: jsonb("targets").notNull(),
+    /** `brouillon` · `deploye` (tout est parti) · `partiel` (une partie seulement). */
+    status: text("status").notNull().default("brouillon"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("product_drafts_owner_idx").on(t.ownerUserId, t.createdAt)],
 );
 
 /**
