@@ -510,10 +510,16 @@ L'API MIMI contrôle désormais la permission **`mimi:use`**, distincte de `prod
 expose l'action `contenu`. Le parcours n'écrit chez Jumia : ni flux, ni publication, ni quota
 d'écriture.
 
-Tests : **24 tests unitaires** créés (`product-content-assistant`), `product-deployment` 32 → 35
+**Défaut trouvé en production, en exerçant le parcours pour de vrai** (le vrai moteur IA a
+proposé le mot-clé « asperseur **pcv** 50 mm ») : une faute de frappe dans un mot-clé n'était pas
+signalée. Elle l'est désormais — la proposition est **conservée**, sa fiabilité passe à « à
+confirmer » et le mot fautif est nommé. Un synonyme légitime n'est jamais traité comme une
+faute : seule une quasi-égalité (« pcv » pour « pvc ») est signalée. 9 tests ajoutés.
+
+Tests : **33 tests unitaires** créés (`product-content-assistant`), `product-deployment` 32 → 35
 (filtre strict de reprise), **2 scénarios E2E** créés (`mimi-contenu-produit`), **1** créé
 (`reprise-cibles`), **1** ajouté à `mini-app` (parcours produit dans la Mini App) et le
-parcours 4 est ajouté à l'audit WCAG. Suite unitaire **681 réussis / 7 ignorés**, suite E2E
+parcours 4 est ajouté à l'audit WCAG. Suite unitaire **690 réussis / 7 ignorés**, suite E2E
 **140/140**, audit WCAG **12/12**, typecheck, lint, format et build verts. **Aucune publication
 Jumia déclenchée.**
 

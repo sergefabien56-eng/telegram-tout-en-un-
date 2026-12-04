@@ -24,6 +24,11 @@ poids, une mesure, une photo).
 
 - Une proposition se **refuse** d'un clic. Le refus est mémorisé sous une **clé stable** (dérivée
   du texte) : la proposition refusée **ne revient pas**, même après une régénération.
+- Une **faute de frappe** est signalée. Le vrai moteur IA l'a faite en production : il a
+  proposé le mot-clé « asperseur **pcv** 50 mm ». La proposition est **conservée** — c'est le
+  vendeur qui décide — mais sa fiabilité passe à « à confirmer » et le mot fautif est nommé.
+  Seule une quasi-égalité est signalée (« pcv » pour « pvc ») : un synonyme légitime
+  (« arrosage » pour « irrigation ») n'est jamais traité comme une faute.
 - « Régénérer » redemande une proposition **différente**, en transmettant les refus au serveur.
 - **Appliquer** ne remplace rien : les points forts proposés **complètent** les puces du
   vendeur (sans doublon, sans écrasement), et les mots-clés ne sont écrits que là où la
@@ -47,16 +52,16 @@ consommé. Seul le quota d'IA de l'assistant est utilisé, et il est conditionn�
 
 ### Tests
 
-| Suite                                                 | Résultat                                                                                                       |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `src/lib/__tests__/product-content-assistant.test.ts` | **24 tests** (nouveau) : normalisation, bornes, exclusions, clés stables, améliorations, attribut de mots-clés |
-| `src/lib/__tests__/product-deployment.test.ts`        | **35 tests** (32 → 35) : le filtre strict de reprise (une boutique **refusée** n'est pas reprise)              |
-| `e2e/mimi-contenu-produit.spec.ts`                    | **2 scénarios** (nouveau) : refus, régénération qui transmet le refus, application sans écrasement, mots-clés  |
-| `e2e/reprise-cibles.spec.ts`                          | **1 scénario** (nouveau) : une boutique refusée n'est **pas** reprise                                          |
-| `e2e/accessibilite.spec.ts`                           | le parcours 4 est audité : la page « Ajouter un produit » passe toujours le WCAG 2.1 AA (12/12)                |
-| `e2e/mini-app.spec.ts`                                | le parcours de création de produit reste utilisable dans la Mini App (+1 scénario)                             |
+| Suite                                                 | Résultat                                                                                                                         |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/__tests__/product-content-assistant.test.ts` | **33 tests** (nouveau) : normalisation, bornes, exclusions, clés stables, améliorations, attribut de mots-clés, fautes de frappe |
+| `src/lib/__tests__/product-deployment.test.ts`        | **35 tests** (32 → 35) : le filtre strict de reprise (une boutique **refusée** n'est pas reprise)                                |
+| `e2e/mimi-contenu-produit.spec.ts`                    | **2 scénarios** (nouveau) : refus, régénération qui transmet le refus, application sans écrasement, mots-clés                    |
+| `e2e/reprise-cibles.spec.ts`                          | **1 scénario** (nouveau) : une boutique refusée n'est **pas** reprise                                                            |
+| `e2e/accessibilite.spec.ts`                           | le parcours 4 est audité : la page « Ajouter un produit » passe toujours le WCAG 2.1 AA (12/12)                                  |
+| `e2e/mini-app.spec.ts`                                | le parcours de création de produit reste utilisable dans la Mini App (+1 scénario)                                               |
 
-Suite unitaire complète : **681 réussis / 7 ignorés**. Suite E2E complète : **140/140 verts**.
+Suite unitaire complète : **690 réussis / 7 ignorés**. Suite E2E complète : **140/140 verts**.
 
 **Aucune publication Jumia n'a été déclenchée.**
 

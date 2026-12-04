@@ -106,15 +106,18 @@ function fiabilite(valeur: unknown): ProposalReliability {
  * - une proposition **refusée** n'est jamais rendue (ni cette fois, ni
  *   après une régénération) ;
  * - les doublons sont éliminés ;
- * - le nombre de points forts et de mots-clés est **borné**.
+ * - le nombre de points forts et de mots-clés est **borné** ;
+ * - une **faute de frappe** est signalée : la proposition est conservée,
+ *   mais sa fiabilité est abaissée et le mot fautif est nommé.
  */
 export function normaliserPropositionsContenu(
   raw: unknown,
-  options?: { exclusions?: string[] },
+  options?: { exclusions?: string[]; sources?: string[] },
 ): PropositionContenu[] {
   const exclusions = new Set(
     (options?.exclusions ?? []).map((cle) => cle.trim().toLowerCase()).filter(Boolean),
   );
+  const sources = options?.sources ?? [];
   const lignes = Array.isArray(raw)
     ? raw
     : Array.isArray((raw as { content?: unknown[] })?.content)
@@ -149,19 +152,125 @@ export function normaliserPropositionsContenu(
       motsCles += 1;
     }
     vues.add(cle);
+    // Le mot-clé ou le point fort peut contenir une faute de frappe : le
+    // modèle l'a déjà fait en production (« asperseur pcv 50 mm »). La
+    // proposition est **gardée** — c'est le vendeur qui décide — mais sa
+    // fiabilité est abaissée et le mot fautif est nommé.
+    const faute = detecterFauteDeFrappe(texte, sources);
     propositions.push({
       cle,
       kind: kind as ContenuProposable,
       texte,
       origine: origine(row.origin),
-      fiabilite: fiabilite(row.reliability),
-      raison:
-        typeof row.reason === "string" && row.reason.trim()
-          ? row.reason.trim().slice(0, 300)
-          : "Proposition MIMI : relisez-la avant de l'appliquer.",
+      fiabilite: faute ? "faible" : fiabilite(row.reliability),
+      raison: raisonProposition(row.reason, faute),
     });
   }
   return propositions;
+}
+
+/**
+ * La raison affichée, augmentée de l'avertissement de faute de frappe.
+ */
+function raisonProposition(brut: unknown, faute: string | null): string {
+  const base =
+    typeof brut === "string" && brut.trim()
+      ? brut.trim()
+      : "Proposition MIMI : relisez-la avant de l'appliquer.";
+  if (!faute) return base.slice(0, 300);
+  const avertissement = `Attention : « ${faute} » ressemble à un mot de vos informations : vérifiez l'orthographe.`;
+  return `${base} ${avertissement}`.slice(0, 300);
+}
+
+/**
+ * Normalise un texte pour comparer des mots : minuscules, sans accent,
+ * seuls les caractères alphanumériques.
+ */
+function normaliserPourComparaison(texte: string): string {
+  return texte
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ");
+}
+
+/**
+ * Distance de Damerau-Levenshtein : une transposition de lettres compte
+ * pour **une** seule faute (« pvc » → « pcv »).
+ */
+function distanceDamerau(a: string, b: string): number {
+  if (a === b) return 0;
+  const n = a.length;
+  const m = b.length;
+  if (n === 0) return m;
+  if (m === 0) return n;
+  const d: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = 0; i <= n; i += 1) d[i]![0] = i;
+  for (let j = 0; j <= m; j += 1) d[0]![j] = j;
+  for (let i = 1; i <= n; i += 1) {
+    for (let j = 1; j <= m; j += 1) {
+      const cout = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cout);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1);
+      }
+    }
+  }
+  return d[n]![m]!;
+}
+
+/** Deux mots ne diffèrent que par leur pluriel : ce n'est pas une faute. */
+function memeAuPluriel(a: string, b: string): boolean {
+  const sansS = (mot: string) => mot.replace(/s$/, "");
+  const sansEs = (mot: string) => mot.replace(/es$/, "");
+  return (
+    sansS(a) === sansS(b) ||
+    sansEs(a) === sansEs(b) ||
+    sansS(a) === sansEs(b) ||
+    sansEs(a) === sansS(b)
+  );
+}
+
+/**
+ * Cherche une faute de frappe dans une proposition.
+ *
+ * On ne retient qu'une **quasi-égalité** : un mot de la proposition absent
+ * des informations du vendeur, mais à **une faute** d'un mot qui y figure
+ * (« pcv » pour « pvc »). Un synonyme légitime — « arrosage » pour
+ * « irrigation » — n'est jamais signalé : il n'est pas une faute.
+ *
+ * Renvoie le mot fautif, ou `null`.
+ */
+export function detecterFauteDeFrappe(texte: string, sources: string[]): string | null {
+  if (sources.length === 0) return null;
+  const motsSource = new Set<string>();
+  for (const source of sources) {
+    for (const mot of normaliserPourComparaison(source).split(" ")) {
+      if (mot.length >= 3) motsSource.add(mot);
+    }
+  }
+  if (motsSource.size === 0) return null;
+
+  for (const mot of normaliserPourComparaison(texte).split(" ")) {
+    if (mot.length < 3) continue;
+    if (motsSource.has(mot)) continue;
+    let proche: string | null = null;
+    let distance = 2;
+    for (const candidat of motsSource) {
+      if (Math.abs(candidat.length - mot.length) > 1) continue;
+      if (memeAuPluriel(candidat, mot)) {
+        proche = null;
+        break;
+      }
+      const d = distanceDamerau(mot, candidat);
+      if (d < distance) {
+        distance = d;
+        proche = candidat;
+      }
+    }
+    if (proche !== null && distance <= 1) return mot;
+  }
+  return null;
 }
 
 /**

@@ -3,6 +3,7 @@ import {
   ameliorationsDeLaFiche,
   cleProposition,
   detecterAttributMotsCles,
+  detecterFauteDeFrappe,
   normaliserPropositionsContenu,
   MOTS_CLES_MAX,
   POINTS_FORTS_ATTENDUS,
@@ -143,6 +144,68 @@ describe("normalisation des propositions de contenu", () => {
       { kind: "points_forts", text: "Corps rigide" },
     ]);
     expect(propositions[0]?.raison).toContain("relisez");
+  });
+});
+
+describe("faute de frappe dans une proposition", () => {
+  const SOURCES = [
+    "Asperseur agricole rotatif en PVC 50 mm",
+    "Corps en PVC rigide, diametre 50 mm",
+  ];
+
+  it("signale un mot à une faute d'un mot des informations du vendeur", () => {
+    expect(detecterFauteDeFrappe("asperseur pcv 50 mm", SOURCES)).toBe("pcv");
+  });
+
+  it("ne signale pas un mot bien orthographié", () => {
+    expect(detecterFauteDeFrappe("asperseur pvc 50 mm", SOURCES)).toBeNull();
+  });
+
+  it("ne signale pas un synonyme légitime", () => {
+    // « arrosage » n'est pas dans les informations, mais ce n'est pas une
+    // faute : aucun mot ne lui ressemble à une faute près.
+    expect(detecterFauteDeFrappe("arrosage automatique", SOURCES)).toBeNull();
+  });
+
+  it("ne signale pas une différence de pluriel", () => {
+    expect(detecterFauteDeFrappe("rotatifs corps rigides", SOURCES)).toBeNull();
+  });
+
+  it("ignore les mots trop courts pour être jugés", () => {
+    expect(detecterFauteDeFrappe("rotatif m3 pc", SOURCES)).toBeNull();
+  });
+
+  it("ne suppose rien quand il n'y a aucune source", () => {
+    expect(detecterFauteDeFrappe("asperseur pcv 50 mm", [])).toBeNull();
+  });
+
+  it("abat la fiabilité de la proposition fautive et nomme le mot", () => {
+    const propositions = normaliserPropositionsContenu(
+      [brute("mots_cles", "asperseur pcv 50 mm", { reliability: "elevee" })],
+      { sources: SOURCES },
+    );
+    expect(propositions).toHaveLength(1);
+    expect(propositions[0]?.fiabilite).toBe("faible");
+    expect(propositions[0]?.raison).toContain("pcv");
+    expect(propositions[0]?.raison).toContain("orthographe");
+  });
+
+  it("laisse la proposition : c'est le vendeur qui décide", () => {
+    const propositions = normaliserPropositionsContenu(
+      [brute("mots_cles", "asperseur pcv 50 mm")],
+      { sources: SOURCES },
+    );
+    expect(propositions).toHaveLength(1);
+    expect(propositions[0]?.texte).toBe("asperseur pcv 50 mm");
+  });
+
+  it("laisse la fiabilité intacte quand rien n'est suspect", () => {
+    const propositions = normaliserPropositionsContenu(
+      [brute("mots_cles", "asperseur rotatif", { reliability: "elevee" })],
+      { sources: SOURCES },
+    );
+    expect(propositions[0]?.fiabilite).toBe("elevee");
+    expect(propositions[0]?.raison).not.toContain("orthographe");
   });
 });
 

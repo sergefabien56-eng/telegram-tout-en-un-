@@ -335,6 +335,18 @@ export async function proposerContenuFiche(input: {
     }
     const propositions = normaliserPropositionsContenu(raw, {
       exclusions: input.exclusions,
+      // Les textes du vendeur servent de **référence** : une proposition
+      // qui ne reprend pas leurs mots est signalée comme douteuse, pas
+      // rejetée.
+      sources: [
+        input.name ?? "",
+        input.description ?? "",
+        input.supplierInfo ?? "",
+        input.categoryName ?? "",
+        input.photoSummary ?? "",
+        ...(input.attributes ?? []).map((row) => `${row.name} ${row.value}`),
+        ...(input.pointsForts ?? []),
+      ].filter(Boolean),
     });
     return {
       propositions,
