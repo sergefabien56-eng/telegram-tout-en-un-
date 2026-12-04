@@ -1,4 +1,8 @@
 import { createAiProvider, readAiConfig } from "@/lib/ai/provider";
+import {
+  normaliserPropositionsContenu,
+  type PropositionContenu,
+} from "@/lib/product-content-assistant";
 
 /**
  * Assistant de création de produit — MIMI.
@@ -239,6 +243,115 @@ export function normalizePhotoAnalysis(raw: unknown): Omit<PhotoAnalysis, "analy
     proposals: normalizeProposals(body.proposals),
     unknowns,
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Contenu de fiche : points forts, mots-clés                                 */
+/* -------------------------------------------------------------------------- */
+
+const CONTENU_SYSTEM_PROMPT = [
+  "Tu es MIMI, assistante commerciale d'une boutique en ligne.",
+  "Tu proposes le contenu rédactionnel d'une fiche produit : des points forts",
+  "(puces) et des mots-clés de recherche.",
+  "",
+  "RÈGLES ABSOLUES :",
+  "1. N'invente aucune caractéristique. N'écris que ce que les informations",
+  "   fournies permettent d'affirmer.",
+  "2. Un point fort est une phrase courte, **vérifiable** et **affirmative** :",
+  "   « Corps PVC rigide », pas « Excellent produit ».",
+  "3. N'écris jamais de promesse commerciale, de garantie ni de comparatif.",
+  "4. Les mots-clés sont des expressions de recherche courtes, en minuscules.",
+  "5. Si l'information manque, n'écris pas de point fort : mieux vaut moins de",
+  "   puces que des puces fausses.",
+  "6. Pour chaque proposition, indique la provenance (photo, fournisseur,",
+  "   categorie_jumia, deduction, inconnu) et la fiabilité (elevee, moyenne,",
+  "   faible, inconnue).",
+  "7. Réponds UNIQUEMENT par un objet JSON, sans texte autour :",
+  '{"content": [{"kind": "points_forts"|"mots_cles", "text": string, "origin": "photo"|"fournisseur"|"categorie_jumia"|"deduction"|"inconnu", "reliability": "elevee"|"moyenne"|"faible"|"inconnue", "reason": string}]}',
+].join("\n");
+
+/**
+ * Propose les points forts et les mots-clés d'une fiche.
+ *
+ * Le modèle ne propose que du **contenu** : ce qui manque à la fiche est
+ * établi, ailleurs, par les règles de l'application.
+ *
+ * `exclusions` porte les propositions **refusées** : elles ne sont jamais
+ * rendues, et une régénération ne redonne pas le même texte.
+ */
+export async function proposerContenuFiche(input: {
+  name: string;
+  description?: string | null;
+  supplierInfo?: string | null;
+  photoSummary?: string | null;
+  categoryName?: string | null;
+  attributes?: { name: string; value: string }[];
+  pointsForts?: string[];
+  /** Clés des propositions déjà refusées : elles ne reviendront pas. */
+  exclusions?: string[];
+  /** Numéro de la régénération : sert à demander une autre proposition. */
+  variante?: number;
+}): Promise<{
+  propositions: PropositionContenu[];
+  message: string | null;
+}> {
+  const config = readAiConfig();
+  if (!config) {
+    return { propositions: [], message: ASSISTANT_UNAVAILABLE };
+  }
+  const provider = createAiProvider(config);
+  const details = [
+    `Nom du produit : ${input.name || "(non renseigné)"}`,
+    `Description du vendeur : ${input.description || "(non renseignée)"}`,
+    `Informations fournisseur : ${input.supplierInfo || "(non renseignées)"}`,
+    `Analyse de photo : ${input.photoSummary || "(aucune)"}`,
+    `Catégorie Jumia : ${input.categoryName || "(non choisie)"}`,
+    input.attributes?.length
+      ? `Attributs déjà renseignés : ${input.attributes
+          .map((row) => `${row.name} : ${row.value}`)
+          .join(", ")}`
+      : "Attributs déjà renseignés : (aucun)",
+    input.pointsForts?.length
+      ? `Points forts déjà saisis : ${input.pointsForts.join(" · ")}`
+      : "Points forts déjà saisis : (aucun)",
+    input.variante
+      ? `Consigne : c'est une REGÉNÉRATION (variante ${input.variante}) : propose des formulations DIFFÉRENTES de la demande initiale.`
+      : "Consigne : première proposition.",
+  ].join("\n");
+
+  try {
+    const reply = await provider.complete({
+      system: CONTENU_SYSTEM_PROMPT,
+      messages: [{ role: "user", content: details }],
+      tools: [],
+    });
+    const raw = parseJsonBlock(reply.content);
+    if (!raw) {
+      return {
+        propositions: [],
+        message:
+          "MIMI n'a pas proposé de contenu exploitable : la fiche reste à compléter à la main.",
+      };
+    }
+    const propositions = normaliserPropositionsContenu(raw, {
+      exclusions: input.exclusions,
+    });
+    return {
+      propositions,
+      message:
+        propositions.length === 0
+          ? "Aucune proposition n'a pu être établie à partir de ces informations : rien n'a été inventé."
+          : null,
+    };
+  } catch (error) {
+    return {
+      propositions: [],
+      message:
+        error instanceof Error
+          ? `Propositions MIMI indisponibles (${error.message}). Aucun champ n'a été deviné.`
+          : "Propositions MIMI indisponibles. Aucun champ n'a été deviné.",
+    };
+  }
 }
 
 /* -------------------------------------------------------------------------- */

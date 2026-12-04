@@ -450,7 +450,7 @@ boutique** : nom de la boutique, verdict (« prête à recevoir » ou « écart�
 stock dans sa devise, nombre d'images et de variantes, détails d'exclusion. La route
 `POST /api/produits/deployer/verifier` ne crée **aucun** flux et **aucune** publication : c'est
 une vérification. Deux boutons suivent — « Retour pour modification » (la fiche est conservée
-telle quelle) et « Confirmer et deploying » (l'envoi n'a lieu qu'ici).
+telle quelle) et « Confirmer et déployer » (l'envoi n'a lieu qu'ici).
 
 **10. Traitement indépendant, reprise, états.** Chaque boutique garde son résultat ; les
 boutiques déjà servies ne sont pas réessayées ; la reprise ne renvoie que les boutiques en
@@ -477,4 +477,44 @@ complet de l'interface, suivi multi-boutique avec périmètre). Suite unitaire *
 7 ignorés**, suite E2E **137/137**, audit WCAG **12/12**, typecheck, lint et build verts.
 **Aucune publication Jumia déclenchée** — `product_publications` reste à 0 ligne.
 
-Lot restant : MIMI élargi et tests (Lot 5).
+**Relecture après mise en production : un défaut corrigé.** La reprise reprenait toute cible
+non `envoyee` — donc aussi une boutique **refusée** par la plateforme. Or le refus porte sur la
+fiche elle-même : la même fiche se serait fait refuser de nouveau. `ciblesAReprendre()` ne
+retient plus que le **strict** échec technique, l'écran n'affiche le bouton de reprise que dans
+ce cas, et explique pourquoi une boutique refusée ne se reprend pas (3 tests unitaires, 1
+scénario E2E). La coquille « Confirmer et deploying » a par ailleurs été corrigée en « Confirmer
+et déployer ».
+
+---
+
+## Addendum — Lot 5 réalisé (22/11/2026)
+
+MIMI propose désormais le **contenu** de la fiche : points forts et mots-clés, avec un refus
+explicite et une régénération qui ne redonne pas ce qui a été refusé.
+
+Le **parcours 4** de l'assistant (dans le formulaire « Ajouter un produit ») affiche :
+
+- les **points forts** et les **mots-clés** proposés, chacun avec sa provenance, sa fiabilité et
+  la raison de la proposition ;
+- les **améliorations** — ce qui manque à la fiche pour passer les contrôles Jumia. Elles ne
+  viennent **pas** du modèle : elles sont établies par `controlerFiche()`, `verifierImages()` et
+  `controlerVariantes()`, les mêmes règles qui font refuser une publication ;
+- un refus d'un clic, **mémorisé** : la proposition refusée ne revient pas, y compris après
+  « Régénérer ».
+
+Applying est explicite : les points forts proposés **complètent** les puces du vendeur (sans
+doublon, sans écrasement) et les mots-clés ne sont écrits que là où la catégorie les attend
+(attribut « Keywords » du catalogue, en texte libre). Sinon MIMI le dit et **n'écrit rien**.
+
+L'API MIMI contrôle désormais la permission **`mimi:use`**, distincte de `products:write`, et
+expose l'action `contenu`. Le parcours n'écrit chez Jumia : ni flux, ni publication, ni quota
+d'écriture.
+
+Tests : **24 tests unitaires** créés (`product-content-assistant`), `product-deployment` 32 → 35
+(filtre strict de reprise), **2 scénarios E2E** créés (`mimi-contenu-produit`), **1** créé
+(`reprise-cibles`), **1** ajouté à `mini-app` (parcours produit dans la Mini App) et le
+parcours 4 est ajouté à l'audit WCAG. Suite unitaire **681 réussis / 7 ignorés**, suite E2E
+**140/140**, audit WCAG **12/12**, typecheck, lint, format et build verts. **Aucune publication
+Jumia déclenchée.**
+
+Lot restant : mise en production du Lot 5 et vérification finale.

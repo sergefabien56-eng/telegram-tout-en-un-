@@ -29,7 +29,6 @@ export const ALL_PERMISSIONS = [
 export type Permission = (typeof ALL_PERMISSIONS)[number] | "*";
 
 const MANAGER: Permission[] = [
-  "mimi:use",
   "shops:read",
   "shops:write",
   "orders:read",

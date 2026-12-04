@@ -99,6 +99,34 @@ test.describe.serial("Mini App", () => {
     await expect(dialog.getByRole("button", { name: /déconnexion/i })).toBeVisible();
   });
 
+  test("le parcours de création de produit reste utilisable dans la Mini App", async ({ page }) => {
+    await login(page, email, password);
+    const created = await page.request.post("/api/shops", {
+      data: {
+        name: "BOUTIQUE MINI",
+        platform: "jumia",
+        externalShopId: `E2E-MINI-PROD-${Date.now()}`,
+        country: "CI",
+        currency: "XOF",
+      },
+    });
+    const payload = (await created.json()) as { data?: { id: string } };
+    const shopId = payload.data?.id;
+    expect(shopId).toBeTruthy();
+
+    await page.goto(`/boutiques/produits/nouveau?boutique=${shopId}`);
+    await page.waitForLoadState("domcontentloaded");
+
+    // La coquille Mini App est toujours là…
+    await expect(page.locator('nav[aria-label="Navigation principale"]')).toBeVisible();
+    // …et le formulaire complet, **parcours MIMI compris**.
+    await expect(page.getByText("Parcours 1 · Une photo suffit")).toBeVisible();
+    await expect(page.getByText("Parcours 3 · Vos informations fournisseur")).toBeVisible();
+    await expect(page.getByText("Parcours 4 · Le contenu de la fiche")).toBeVisible();
+    // Le parcours 4 est actionnable : le bouton n'est pas désactivé.
+    await expect(page.getByRole("button", { name: "Proposer le contenu" })).toBeEnabled();
+  });
+
   test("nettoie : supprime le compte de test", async ({ page }) => {
     const status = await page.request.get("/api/auth/me");
     expect(status.status()).toBeGreaterThanOrEqual(200);

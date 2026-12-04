@@ -1,5 +1,65 @@
 # État de livraison — 22/11/2026
 
+## Lot 5 — « Ajouter un produit » : MIMI élargi (22/11/2026)
+
+MIMI proposait déjà un nom, une description, des images et des attributs. Le Lot 5 lui ajoute le
+**contenu** de la fiche : les **points forts** (les puces) et les **mots-clés**, et — surtout —
+ce qui **manque** à la fiche pour être acceptée par Jumia.
+
+### Deux choses qui ne sont jamais mélangées
+
+| Ce que fait le modèle                                  | Ce que fait l'application                                 |
+| ------------------------------------------------------ | --------------------------------------------------------- |
+| **Propose** des points forts et des mots-clés          | **Établit** ce qui manque, à partir des règles de Jumia   |
+| Chaque proposition porte sa provenance et sa fiabilité | Chaque manque porte la règle qui l'a constaté             |
+| Une proposition peut être **refusée**                  | Un manque ne se discute pas : il est vrai ou il n'est pas |
+
+Les « améliorations » affichées par MIMI ne sont donc **pas** des suggestions du modèle : elles
+viennent de `controlerFiche()`, `verifierImages()` et `controlerVariantes()` — les mêmes règles
+qui font refuser une publication. MIMI ne dit jamais « il manque X » sans que la règle l'ait
+établi, et ne dit jamais « je peux fournir X » quand l'information doit venir du vendeur (un
+poids, une mesure, une photo).
+
+### Refuser, régénérer, appliquer
+
+- Une proposition se **refuse** d'un clic. Le refus est mémorisé sous une **clé stable** (dérivée
+  du texte) : la proposition refusée **ne revient pas**, même après une régénération.
+- « Régénérer » redemande une proposition **différente**, en transmettant les refus au serveur.
+- **Appliquer** ne remplace rien : les points forts proposés **complètent** les puces du
+  vendeur (sans doublon, sans écrasement), et les mots-clés ne sont écrits que là où la
+  catégorie les attend — un attribut « Keywords » du catalogue Jumia, en texte libre. Si la
+  catégorie n'en porte pas, MIMI le dit et **n'écrit rien**.
+- Rien n'est appliqué sans clic : l'écran montre la proposition, sa provenance, sa fiabilité et
+  la raison de la proposition.
+
+### Ce qui a été fait
+
+| Élément                                     | Détail                                                                                                                                                                       |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/product-content-assistant.ts`      | Normalisation des propositions (types bornés, doublons, **exclusions après refus**), clés stables, améliorations issues des **règles**, détection de l'attribut de mots-clés |
+| `src/lib/product-assistant.ts`              | `proposerContenuFiche()` et son invite dédiée : le modèle ne propose **que** du contenu                                                                                      |
+| `POST /api/shops/:id/produits/assistant`    | Action `contenu` ; contrôle de la permission `mimi:use` (distincte de `products:write`)                                                                                      |
+| `src/components/mimi-product-assistant.tsx` | Parcours 4 : proposer, refuser, régénérer, appliquer ; les améliorations établies sont affichées à part                                                                      |
+| `src/components/product-creation-form.tsx`  | Branchement au formulaire : points forts et mots-clés rejoignent la fiche sans écraser l'existant                                                                            |
+
+Le parcours 4 **n'écrit chez Jumia** : il n'y a ni flux, ni publication, ni quota d'écriture
+consommé. Seul le quota d'IA de l'assistant est utilisé, et il est conditionné à `mimi:use`.
+
+### Tests
+
+| Suite                                                 | Résultat                                                                                                       |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `src/lib/__tests__/product-content-assistant.test.ts` | **24 tests** (nouveau) : normalisation, bornes, exclusions, clés stables, améliorations, attribut de mots-clés |
+| `src/lib/__tests__/product-deployment.test.ts`        | **35 tests** (32 → 35) : le filtre strict de reprise (une boutique **refusée** n'est pas reprise)              |
+| `e2e/mimi-contenu-produit.spec.ts`                    | **2 scénarios** (nouveau) : refus, régénération qui transmet le refus, application sans écrasement, mots-clés  |
+| `e2e/reprise-cibles.spec.ts`                          | **1 scénario** (nouveau) : une boutique refusée n'est **pas** reprise                                          |
+| `e2e/accessibilite.spec.ts`                           | le parcours 4 est audité : la page « Ajouter un produit » passe toujours le WCAG 2.1 AA (12/12)                |
+| `e2e/mini-app.spec.ts`                                | le parcours de création de produit reste utilisable dans la Mini App (+1 scénario)                             |
+
+Suite unitaire complète : **681 réussis / 7 ignorés**. Suite E2E complète : **140/140 verts**.
+
+**Aucune publication Jumia n'a été déclenchée.**
+
 ## Lot 4 — « Ajouter un produit » : déploiement et suivi (22/11/2026)
 
 Le Lot 3 déployait la fiche, mais **en aveugle** : le vendeur cliquait sur « Envoyer », et
@@ -62,12 +122,17 @@ sont **normalisés à la lecture** (`normaliserEtat`) : l'historique reste lisib
 
 ### La reprise, contrôlée
 
-Une boutique en échec technique peut être **reprise**, et une seule : le bouton « Reprendre les
-boutiques en échec » ne renvoie que les boutiques concernées, avec **exactement la fiche déjà
-envoyée** (et non une fiche recomposée, qui pourrait différer). Les boutiques déjà servies ne
-sont pas réessayées : Jumia refuse un SKU déjà envoyé, et le double envoi créerait deux fiches
-concurrentes. Les résultats sont **fusionnés** : une boutique déjà servie garde son résultat,
-une boutique en échec est remplacée par le nouveau.
+Une boutique en **échec technique** peut être **reprise**, et une seule : le bouton « Reprendre
+les boutiques en échec technique » ne renvoie que les boutiques concernées, avec **exactement la
+fiche déjà envoyée** (et non une fiche recomposée, qui pourrait différer). Les boutiques déjà
+servies ne sont pas réessayées : Jumia refuse un SKU déjà envoyé, et le double envoi créerait
+deux fiches concurrentes. Les résultats sont **fusionnés** : une boutique déjà servie garde son
+résultat, une boutique en échec est remplacée par le nouveau.
+
+Une boutique **refusée** par la plateforme n'est **pas** reprise. Son refus porte sur la fiche
+elle-même (champ manquant, valeur refusée) : renvoyer la même fiche produirait le même refus.
+Corriger la fiche et la renvoyer est une **nouvelle** publication, pas une reprise. L'écran le
+dit explicitement, et le bouton de reprise n'apparaît pas.
 
 Les règles sont **pures et partagées** (`ciblesAReprendre`, `fusionnerResultats`) : l'écran et
 le serveur ne peuvent pas diverger.
@@ -82,11 +147,20 @@ l'envoi dans des catégories réelles :
 | La valeur de variation était exigée **même sans attribut de variation** : une catégorie sans variation ne pouvait **jamais** partir                                                            | réelle  | `controlerVariantes()` n'exige la valeur que si la catégorie porte un attribut de variation (1 test ajouté)                         |
 | Le **SKU de la fiche mère n'était pas transmis** quand la catégorie n'a pas d'attribut de variation : la fiche partait sans identifiant vendeur, et le contrôle de doublon ne s'appliquait pas | réelle  | `ContenuFiche` porte désormais `sellerSku`, `price` et `stock` ; le SKU de la fiche mère est transmis et contrôlé (4 tests ajoutés) |
 
+### Un troisième défaut, trouvé en relecture
+
+La reprise reprenait **toute** cible non `envoyee` : une boutique **refusée** par Jumia se
+retrouvait donc dans la file de reprise. C'était faux — le refus porte sur la fiche, pas sur
+l'envoi, et la même fiche aurait été refusée de nouveau. `ciblesAReprendre()` ne retient plus
+que le **strict** échec technique ; l'écran ne propose la reprise que dans ce cas, et explique
+pourquoi une boutique refusée ne se reprend pas. Trois tests unitaires et un scénario E2E
+couvrent ce filtre.
+
 ### Tests
 
 | Suite                                              | Résultat                                                                                                                                                         |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/lib/__tests__/product-deployment.test.ts`     | **32 tests** (12 → 32) : états, normalisation, reprise, fusion, SKU                                                                                              |
+| `src/lib/__tests__/product-deployment.test.ts`     | **35 tests** (12 → 35) : états, normalisation, reprise (filtre strict), fusion, SKU                                                                              |
 | `src/lib/__tests__/product-variants.test.ts`       | **25 tests** (24 → 25) : la valeur de variation n'est exigée que si l'attribut existe                                                                            |
 | `src/lib/__tests__/jumia-product-creation.test.ts` | **31 tests** : contrôle qualité « PENDING » → « en attente », vocabulaire partagé                                                                                |
 | `e2e/publication-produit-jumia.spec.ts`            | **10 scénarios** (7 → 10) : prévisualisation **sans envoi**, parcours complet de l'interface (aperçu → retour → confirmation), suivi multi-boutique et périmètre |

@@ -251,10 +251,15 @@ export function messageCibleEcartee(cible: Cible): string {
 /**
  * Les boutiques qu'il faut **reprendre**.
  *
- * Seules les boutiques dont l'envoi n'a pas abouti sont reprises : une
- * boutique déjà servie ne doit pas être réessayée — le serveur refuse de
- * toute façon un SKU déjà envoyé, et le double envoi créerait deux fiches
- * concurrentes chez Jumia.
+ * Seules les boutiques dont l'envoi a échoué **de notre côté** sont
+ * reprises : une boutique déjà servie ne doit pas être réessayée — le
+ * serveur refuse de toute façon un SKU déjà envoyé, et le double envoi
+ * créerait deux fiches concurrentes chez Jumia.
+ *
+ * Une boutique **refusée** par la plateforme n'est pas reprise non plus :
+ * son refus porte sur la fiche elle-même (champ manquant, valeur refusée),
+ * et renvoyer la même fiche produirait le même refus. La corriger et la
+ * renvoyer est une **nouvelle** publication, pas une reprise.
  *
  * La boutique de référence est exclue : sa fiche vit dans l'application,
  * la reprise concerne les boutiques **additionnelles**.
@@ -264,7 +269,7 @@ export function ciblesAReprendre(
   boutiqueDeReference?: string,
 ): string[] {
   return resultats
-    .filter((row) => row.statut !== "envoyee")
+    .filter((row) => row.statut === "erreur_technique")
     .map((row) => row.shopId)
     .filter((shopId) => shopId !== boutiqueDeReference);
 }

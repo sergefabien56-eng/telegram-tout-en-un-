@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Image as ImageIcon, Loader2, Sparkles, TriangleAlert } from "lucide-react";
+import { Image as ImageIcon, Loader2, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
+import type { Amelioration, PropositionContenu } from "@/lib/product-content-assistant";
 
 /**
- * Assistant de création de produit — les trois parcours MIMI.
+ * Assistant de création de produit — les quatre parcours MIMI.
  *
  * 1. **Photo → texte** : on ne retient que ce qui est visible ; le poids et le
  *    matériau restent inconnus s'ils ne sont pas établis.
@@ -14,6 +15,10 @@ import { Image as ImageIcon, Loader2, Sparkles, TriangleAlert } from "lucide-rea
  * 3. **Informations fournisseur → catégories et attributs** : les catégories
  *    viennent du référentiel Jumia réel ; les propositions d'attributs
  *    portent leur provenance et leur fiabilité.
+ * 4. **Contenu de la fiche** : points forts et mots-clés proposés, que le
+ *    vendeur peut refuser, régénérer et appliquer. Ce qui **manque** à la
+ *    fiche n'est pas proposé par le modèle : c'est établi par les règles de
+ *    l'application.
  *
  * Rien n'est généré, rien n'est inventé : toute proposition reste
  * modifiable, et le poids comme le matériau demandent une validation
@@ -56,6 +61,13 @@ type CategoryChoice = {
   attributeSetName?: string | null;
 };
 
+/*
+ * Les types du contenu sont ceux du module qui les produit : l'écran ne
+ * peut pas diverger de la règle.
+ */
+type ContentProposal = PropositionContenu;
+type Improvement = Amelioration;
+
 const ORIGIN_LABELS: Record<string, string> = {
   photo: "Visible sur la photo",
   fournisseur: "Fourni par le fournisseur",
@@ -82,20 +94,43 @@ export function MimiProductAssistant({
   shopId,
   name,
   description,
+  pointsForts,
+  attributes,
+  imagesCourantes,
+  variantes,
+  categoryCode,
+  categoryName,
   onApplyName,
   onApplyDescription,
   onApplyProposals,
   onApplyImage,
   onApplyCategory,
+  onApplyPointsForts,
+  onApplyKeywords,
 }: {
   shopId: string;
   name: string;
   description: string;
+  /** Points forts déjà saisis : MIMI ne les propose pas deux fois. */
+  pointsForts: string[];
+  /** Attributs déjà renseignés. */
+  attributes: { name: string; value: string }[];
+  /** Images déjà choisies. */
+  imagesCourantes: { url: string }[];
+  /** Variantes déjà saisies. */
+  variantes: { valeur: string; sellerSku: string; price: number; stock: number }[];
+  /** Catégorie choisie, si elle l'est. */
+  categoryCode: string;
+  categoryName: string;
   onApplyName: (value: string) => void;
   onApplyDescription: (value: string) => void;
   onApplyProposals: (proposals: Proposal[]) => void;
   onApplyImage: (url: string, attribution: string | null) => void;
   onApplyCategory: (category: CategoryChoice) => void;
+  /** Applique des points forts proposés. */
+  onApplyPointsForts: (values: string[]) => void;
+  /** Applique des mots-clés proposés. */
+  onApplyKeywords: (values: string[]) => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +144,7 @@ export function MimiProductAssistant({
 
   // Parcours 2
   const [imageQuery, setImageQuery] = useState(name);
-  const [images, setImages] = useState<ImageCandidate[]>([]);
+  const [imageCandidates, setImageCandidates] = useState<ImageCandidate[]>([]);
   const [imageSource, setImageSource] = useState<string | null>(null);
   const [selectedImage, setSelectedImage] = useState<ImageCandidate | null>(null);
   const [correspondence, setCorrespondence] = useState<{
@@ -123,6 +158,14 @@ export function MimiProductAssistant({
   const [attributeProposals, setAttributeProposals] = useState<Proposal[]>([]);
   const [categoryChoices, setCategoryChoices] = useState<CategoryChoice[]>([]);
   const [categoryCandidates, setCategoryCandidates] = useState<CategoryChoice[]>([]);
+
+  // Parcours 4 — contenu de fiche
+  const [contentProposals, setContentProposals] = useState<ContentProposal[]>([]);
+  const [improvements, setImprovements] = useState<Improvement[]>([]);
+  /** Propositions **refusées** : elles ne reviendront pas. */
+  const [refused, setRefused] = useState<string[]>([]);
+  /** Numéro de régénération : chaque clic demande une autre proposition. */
+  const [variante, setVariante] = useState(0);
 
   async function post(body: Record<string, unknown>) {
     const response = await fetch(`/api/shops/${shopId}/produits/assistant`, {
@@ -196,7 +239,7 @@ export function MimiProductAssistant({
     try {
       const data = await post({ action: "images", query: imageQuery });
       const candidats = Array.isArray(data.candidates) ? (data.candidates as ImageCandidate[]) : [];
-      setImages(candidats);
+      setImageCandidates(candidats);
       setImageSource(typeof data.source === "string" ? data.source : null);
       if (typeof data.message === "string") setNotice(data.message);
       if (candidats.length === 0) {
@@ -288,6 +331,67 @@ export function MimiProductAssistant({
       setBusy(null);
     }
   }
+
+  /* ---------------------------------------------------------------------- */
+  /* Parcours 4 — contenu : points forts, mots-clés, améliorations          */
+  /* ---------------------------------------------------------------------- */
+
+  /**
+   * Demande le contenu de la fiche.
+   *
+   * `regenerer` à `true` demande une **autre** proposition : les refus
+   * sont transmis, et le modèle ne redonne pas ce qui a été refusé.
+   */
+  async function onProposeContent(regenerer: boolean) {
+    setBusy("contenu");
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await post({
+        action: "contenu",
+        name,
+        description,
+        supplierInfo,
+        photoSummary: photoDescription,
+        categoryCode,
+        categoryName,
+        pointsForts,
+        attributes,
+        images: imagesCourantes,
+        variantes,
+        exclusions: refused,
+        variante: variante + (regenerer ? 1 : 0),
+      });
+      const propositions = Array.isArray(data.propositions)
+        ? (data.propositions as ContentProposal[])
+        : [];
+      const ameliorations = Array.isArray(data.ameliorations)
+        ? (data.ameliorations as Improvement[])
+        : [];
+      setContentProposals(propositions);
+      setImprovements(ameliorations);
+      if (regenerer) setVariante((precedent) => precedent + 1);
+      if (typeof data.message === "string") setNotice(data.message);
+      if (propositions.length === 0 && ameliorations.length === 0) {
+        setError("Aucune amélioration n'a pu être établie : la fiche reste à compléter à la main.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Propositions indisponibles.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** Refuse une proposition : elle ne sera plus proposée. */
+  function onRefuse(proposal: ContentProposal) {
+    setRefused((precedent) =>
+      precedent.includes(proposal.cle) ? precedent : [...precedent, proposal.cle],
+    );
+    setContentProposals((precedent) => precedent.filter((row) => row.cle !== proposal.cle));
+  }
+
+  const pointsFortsProposes = contentProposals.filter((row) => row.kind === "points_forts");
+  const motsClesProposes = contentProposals.filter((row) => row.kind === "mots_cles");
 
   const indisponible = !shopId;
 
@@ -429,9 +533,9 @@ export function MimiProductAssistant({
           </button>
         </div>
 
-        {images.length > 0 ? (
+        {imageCandidates.length > 0 ? (
           <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-            {images.map((image) => (
+            {imageCandidates.map((image) => (
               <li key={image.id} className="rounded-lg border border-border p-3">
                 {image.thumbnail ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -611,6 +715,157 @@ export function MimiProductAssistant({
                   >
                     {candidate.completePath} ({candidate.code})
                   </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+
+      {/* ---------------------------------------------------------------- */}
+      {/* Parcours 4                                                        */}
+      {/* ---------------------------------------------------------------- */}
+      <div className="rounded-lg border border-border p-4" data-testid="parcours-contenu">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-night">
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          Parcours 4 · Le contenu de la fiche
+        </h3>
+        <p className="mt-1 text-xs text-muted">
+          MIMI propose des <strong>points forts</strong> et des <strong>mots-clés</strong> à partir
+          de ce que vous avez décrit. Chaque proposition se refuse et se régénère : rien n&apos;est
+          appliqué sans vous, et une proposition refusée ne revient pas.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void onProposeContent(false)}
+            disabled={indisponible || busy === "contenu"}
+            className="focusable inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-night hover:bg-surface disabled:opacity-60"
+          >
+            {busy === "contenu" ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : null}
+            Proposer le contenu
+          </button>
+          {contentProposals.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => void onProposeContent(true)}
+              disabled={indisponible || busy === "contenu"}
+              className="focusable inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-night hover:bg-surface disabled:opacity-60"
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              Régénérer
+            </button>
+          ) : null}
+        </div>
+
+        {contentProposals.length > 0 ? (
+          <div className="mt-3 space-y-3">
+            {pointsFortsProposes.length > 0 ? (
+              <div>
+                <p className="text-xs font-medium text-muted">Points forts proposés</p>
+                <ul className="mt-2 space-y-2">
+                  {pointsFortsProposes.map((proposal) => (
+                    <li
+                      key={proposal.cle}
+                      className="rounded-lg border border-border p-3"
+                      data-testid="proposition-point-fort"
+                    >
+                      <p className="text-sm text-night">{proposal.texte}</p>
+                      <p className="mt-1 text-[11px] text-muted">
+                        Provenance : {ORIGIN_LABELS[proposal.origine] ?? proposal.origine} ·
+                        Fiabilité : {RELIABILITY_LABELS[proposal.fiabilite] ?? proposal.fiabilite}
+                      </p>
+                      <p className="text-[11px] text-muted">{proposal.raison}</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onApplyPointsForts([proposal.texte])}
+                          className="focusable rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-on-primary hover:bg-primary-hover"
+                        >
+                          Appliquer ce point fort
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRefuse(proposal)}
+                          className="focusable rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-night hover:bg-surface"
+                        >
+                          Refuser
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => onApplyPointsForts(pointsFortsProposes.map((row) => row.texte))}
+                  className="focusable mt-2 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-night hover:bg-surface"
+                >
+                  Appliquer tous les points forts proposés
+                </button>
+              </div>
+            ) : null}
+
+            {motsClesProposes.length > 0 ? (
+              <div>
+                <p className="text-xs font-medium text-muted">Mots-clés proposés</p>
+                <ul className="mt-2 space-y-2">
+                  {motsClesProposes.map((proposal) => (
+                    <li
+                      key={proposal.cle}
+                      className="rounded-lg border border-border p-3"
+                      data-testid="proposition-mot-cle"
+                    >
+                      <p className="text-sm text-night">{proposal.texte}</p>
+                      <p className="mt-1 text-[11px] text-muted">{proposal.raison}</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onApplyKeywords([proposal.texte])}
+                          className="focusable rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-on-primary hover:bg-primary-hover"
+                        >
+                          Appliquer ce mot-clé
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRefuse(proposal)}
+                          className="focusable rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-night hover:bg-surface"
+                        >
+                          Refuser
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {refused.length > 0 ? (
+          <p className="mt-3 text-[11px] text-muted" data-testid="refus-memorises">
+            {refused.length} proposition(s) refusée(s) : elles ne reviendront pas.
+          </p>
+        ) : null}
+
+        {improvements.length > 0 ? (
+          <div className="mt-4" data-testid="ameliorations">
+            <p className="text-xs font-medium text-muted">
+              Ce qui manque à la fiche (constaté par les règles de Jumia)
+            </p>
+            <ul className="mt-2 space-y-2">
+              {improvements.map((amelioration) => (
+                <li key={amelioration.champ} className="rounded-lg bg-surface p-3">
+                  <p className="text-sm font-medium text-night">{amelioration.libelle}</p>
+                  <p className="text-[11px] text-muted">{amelioration.raison}</p>
+                  {amelioration.proposition ? (
+                    <p className="mt-1 text-[11px] text-muted">{amelioration.proposition}</p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-muted">
+                      À fournir vous-même : MIMI ne peut pas l&apos;établir.
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>

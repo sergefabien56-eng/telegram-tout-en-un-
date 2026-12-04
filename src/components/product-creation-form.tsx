@@ -30,6 +30,7 @@ import {
   type ImageFiche,
 } from "@/lib/product-images-rules";
 import { controlerFiche, ordonnerAttributs } from "@/lib/product-preparation";
+import { detecterAttributMotsCles } from "@/lib/product-content-assistant";
 import {
   DEPLOIEMENT_BOUTIQUES_MAX,
   ciblesAReprendre,
@@ -537,11 +538,14 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
   }
 
   /**
-   * Reprise **contrôlée** : on ne renvoie que les boutiques qui ont échoué.
+   * Reprise **contrôlée** : on ne renvoie que les boutiques dont l'envoi a
+   * échoué **de notre côté** (réseau, quota, plateforme).
    *
    * Les boutiques déjà servies ne sont pas réessayées : le serveur refuse
    * de toute façon un SKU déjà envoyé, et le double envoi créerait deux
-   * fiches concurrentes chez Jumia.
+   * fiches concurrentes chez Jumia. Les boutiques **refusées** ne sont pas
+   * reprises non plus : leur refus porte sur la fiche, et la même fiche
+   * serait refusée de nouveau.
    */
   async function reprendre() {
     // Les règles sont partagées avec le serveur : seules les boutiques
@@ -994,9 +998,73 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
             shopId={shopId}
             name={name}
             description={description}
+            pointsForts={pointsForts}
+            attributes={Object.entries(attributeValues)
+              .filter(([, value]) => value.trim() !== "")
+              .map(([key, value]) => ({ name: key, value }))}
+            imagesCourantes={images.map((image) => ({ url: image.url }))}
+            variantes={variantes.map((ligne) => ({
+              valeur: ligne.valeur,
+              sellerSku: ligne.sellerSku,
+              price: Number(ligne.price) || 0,
+              stock: Number(ligne.stock) || 0,
+            }))}
+            categoryCode={String(category?.code ?? "")}
+            categoryName={category?.name ?? ""}
             onApplyName={setName}
             onApplyDescription={setDescription}
             onApplyProposals={appliquerPropositions}
+            onApplyPointsForts={(values) => {
+              // Les points forts proposés **complètent** ceux du vendeur :
+              // rien n'est écrasé, et les puces restent réordonnables.
+              // Le nombre de puces n'est pas plafonné ici : c'est la fiche
+              // qui décide, comme pour une saisie à la main.
+              setPointsForts((precedent) => {
+                const connus = new Set(
+                  precedent.map((puce) => puce.trim().toLowerCase()).filter(Boolean),
+                );
+                for (const valeur of values) {
+                  const propre = valeur.trim();
+                  if (!propre || connus.has(propre.toLowerCase())) continue;
+                  connus.add(propre.toLowerCase());
+                  precedent = [...precedent, propre];
+                }
+                return precedent;
+              });
+            }}
+            onApplyKeywords={(values) => {
+              // Les mots-clés ne vont que là où Jumia les attend : un
+              // attribut de mots-clés dans la catégorie. Sinon, ils sont
+              // proposés mais pas appliqués.
+              const cible = detecterAttributMotsCles(attributsAffiches);
+              if (!cible) {
+                setError(
+                  "Cette catégorie ne demande pas de mots-clés : ils ne sont pas ajoutés à la fiche.",
+                );
+                return;
+              }
+              if (!cible.libre) {
+                setError(
+                  `Les mots-clés de « ${cible.name} » se choisissent dans une liste : utilisez le formulaire.`,
+                );
+                return;
+              }
+              setAttributeValues((precedent) => {
+                // Les mots-clés **complètent** ceux du vendeur : rien n'est
+                // écrasé, et les autres attributs sont conservés tels quels.
+                const motsCles = new Set(
+                  (precedent[cible.name] ?? "")
+                    .split(",")
+                    .map((mot) => mot.trim().toLowerCase())
+                    .filter(Boolean),
+                );
+                for (const mot of values) {
+                  const propre = mot.trim().toLowerCase();
+                  if (propre) motsCles.add(propre);
+                }
+                return { ...precedent, [cible.name]: [...motsCles].join(", ") };
+              });
+            }}
             onApplyImage={(url, attribution) => {
               // L'image choisie par le vendeur devient l'image principale :
               // c'est la première de la liste, donc celle que Jumia retient.
@@ -1921,7 +1989,7 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
                 </li>
               ))}
             </ul>
-            {resultats.some((row) => row.statut !== "envoyee") ? (
+            {ciblesAReprendre(resultats, shopId).length > 0 ? (
               <button
                 type="button"
                 onClick={() => void reprendre()}
@@ -1929,8 +1997,14 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
                 className="focusable mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-medium text-night hover:bg-surface disabled:opacity-60"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                Reprendre les boutiques en échec
+                Reprendre les boutiques en échec technique
               </button>
+            ) : null}
+            {resultats.some((row) => row.statut === "refusee") ? (
+              <p className="mt-2 text-[11px] text-muted">
+                Les boutiques refusées ne sont pas reprises : leur refus porte sur la fiche
+                elle-même. Corrigez-la, puis renvoyez le produit.
+              </p>
             ) : null}
           </div>
         ) : null}

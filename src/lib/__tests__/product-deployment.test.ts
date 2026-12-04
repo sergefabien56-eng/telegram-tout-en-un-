@@ -256,18 +256,35 @@ describe("normalisation des états anciens", () => {
 });
 
 describe("reprise des cibles en échec", () => {
-  it("ne reprend que les boutiques dont l'envoi n'a pas abouti", () => {
+  it("ne reprend que les boutiques en échec technique", () => {
     const aReprendre = ciblesAReprendre([
       resultat({ shopId: "a", statut: "envoyee" }),
-      resultat({ shopId: "b", statut: "refusee" }),
+      resultat({ shopId: "b", statut: "erreur_technique" }),
       resultat({ shopId: "c", statut: "erreur_technique" }),
     ]);
     expect(aReprendre).toEqual(["b", "c"]);
   });
 
-  it("n'exclut pas une boutique de référence non précisée", () => {
+  it("ne reprend jamais une boutique refusée : son refus porte sur la fiche", () => {
     const aReprendre = ciblesAReprendre([
       resultat({ shopId: "a", statut: "refusee" }),
+      resultat({ shopId: "b", statut: "refusee" }),
+    ]);
+    expect(aReprendre).toEqual([]);
+  });
+
+  it("mélange les trois statuts sans jamais reprendre un refus", () => {
+    const aReprendre = ciblesAReprendre([
+      resultat({ shopId: "envoyee", statut: "envoyee" }),
+      resultat({ shopId: "refusee", statut: "refusee" }),
+      resultat({ shopId: "incidente", statut: "erreur_technique" }),
+    ]);
+    expect(aReprendre).toEqual(["incidente"]);
+  });
+
+  it("n'exclut pas une boutique de référence non précisée", () => {
+    const aReprendre = ciblesAReprendre([
+      resultat({ shopId: "a", statut: "erreur_technique" }),
       resultat({ shopId: "b", statut: "envoyee" }),
     ]);
     expect(aReprendre).toEqual(["a"]);
@@ -276,7 +293,7 @@ describe("reprise des cibles en échec", () => {
   it("exclut la boutique de référence : sa fiche vit dans l'application", () => {
     const aReprendre = ciblesAReprendre(
       [
-        resultat({ shopId: "reference", statut: "refusee" }),
+        resultat({ shopId: "reference", statut: "erreur_technique" }),
         resultat({ shopId: "autre", statut: "erreur_technique" }),
       ],
       "reference",
@@ -289,6 +306,15 @@ describe("reprise des cibles en échec", () => {
       ciblesAReprendre([
         resultat({ shopId: "a", statut: "envoyee" }),
         resultat({ shopId: "b", statut: "envoyee" }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("ne reprend rien quand toutes les boutiques ont été refusées", () => {
+    expect(
+      ciblesAReprendre([
+        resultat({ shopId: "a", statut: "refusee" }),
+        resultat({ shopId: "b", statut: "refusee" }),
       ]),
     ).toEqual([]);
   });

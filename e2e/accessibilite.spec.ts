@@ -256,6 +256,43 @@ test.describe.serial("accessibilité des pages connectées", () => {
     await page.getByRole("button", { name: "Ajouter", exact: true }).click();
     await expect(page.getByTestId("image-liste-item")).toHaveCount(2);
     await expectNoViolations(page, "ajouter un produit (images)");
+
+    // Le parcours 4 de MIMI : les propositions affichées doivent être
+    // lisibles au lecteur d'écran (boutons nommés, textes contrastés).
+    await page.route("**/api/shops/*/produits/assistant", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true,
+          data: {
+            propositions: [
+              {
+                cle: "points_forts:corps pvc rigide",
+                kind: "points_forts",
+                texte: "Corps PVC rigide",
+                origine: "deduction",
+                fiabilite: "moyenne",
+                raison: "Déduit de la description du vendeur.",
+              },
+            ],
+            ameliorations: [
+              {
+                champ: "images",
+                libelle: "Ajouter des vues du produit",
+                raison: "2 image(s) : Jumia en recommande 6.",
+                proposition: null,
+              },
+            ],
+            manques: [],
+            message: null,
+          },
+        }),
+      });
+    });
+    await page.getByRole("button", { name: "Proposer le contenu" }).click();
+    await expect(page.getByTestId("proposition-point-fort")).toHaveCount(1);
+    await expectNoViolations(page, "ajouter un produit (contenu MIMI)");
   });
 
   test("les actions rapides se ferment à Échap et rendent le focus", async ({ page }) => {
