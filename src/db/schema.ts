@@ -767,8 +767,12 @@ export const productPublications = pgTable(
     feedId: text("feed_id"),
     /**
      * État de la demande, tel que présenté à l'utilisateur :
-     * `envoyee` (reçue par Jumia) · `en_traitement` · `acceptee` ·
-     * `rejetee` · `publiee` (présente au catalogue) · `inconnue`.
+     * `envoyee` (reçue par Jumia) · `en_cours` · `en_attente` (contrôle
+     * qualité en cours) · `acceptee` · `refusee` · `publiee` (présente au
+     * catalogue) · `echec_technique` · `inconnue`.
+     *
+     * Les anciens libellés (`en_traitement`, `rejetee`) sont normalisés à la
+     * lecture : voir `normaliserEtat` dans `src/lib/product-deployment.ts`.
      */
     status: text("status").notNull().default("envoyee"),
     /** État brut du flux côté Jumia (PENDING, IN_PROGRESS, COMPLETED, FAILED). */

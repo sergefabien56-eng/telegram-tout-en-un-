@@ -1,4 +1,104 @@
-# État de livraison — 25/11/2026
+# État de livraison — 22/11/2026
+
+## Lot 4 — « Ajouter un produit » : déploiement et suivi (22/11/2026)
+
+Le Lot 3 déployait la fiche, mais **en aveugle** : le vendeur cliquait sur « Envoyer », et
+découvrait ensuite, dans un résultat global, ce que chaque boutique avait fait de sa fiche. Le
+Lot 4 met la **prévisualisation** au milieu du parcours et rend le **suivi** lisible
+boutique par boutique.
+
+### Le parcours, désormais en quatre temps
+
+```
+Boutique de référence → personnalisation → PRÉVISUALISATION → « Confirmer et déployer »
+                                   ↑                    │
+                                   └── « Retour pour modification » ──┘
+```
+
+La prévisualisation est une **vérification** : elle dit ce que chaque boutique va recevoir et
+si elle peut le recevoir. **Rien n'est envoyé** à ce stade — la route
+`POST /api/produits/deployer/verifier` ne crée aucun flux et aucune publication.
+
+### Les états, distincts jusqu'au bout
+
+| État              | Signification                                                       | Ton    |
+| ----------------- | ------------------------------------------------------------------- | ------ |
+| `a_envoyer`       | la fiche est prête pour cette boutique, l'envoi n'a pas eu lieu     | neutre |
+| `envoyee`         | Jumia a reçu la demande (le flux est créé)                          | info   |
+| `en_cours`        | Jumia traite le flux                                                | info   |
+| `en_attente`      | la fiche existe, son contrôle qualité n'a pas encore tranché        | info   |
+| `acceptee`        | le flux est terminé sans erreur, le contrôle qualité reste à passer | info   |
+| `publiee`         | le produit est au catalogue et son contrôle qualité est approuvé    | succès |
+| `refusee`         | Jumia a refusé la fiche (contrôle qualité ou flux en échec)         | échec  |
+| `echec_technique` | l'envoi n'a pas abouti de notre côté (réseau, quota, plateforme)    | échec  |
+| `inconnue`        | état non documenté : il faut rafraîchir la demande                  | neutre |
+
+Trois décisions structurantes :
+
+1. **« Envoyée » n'est pas « publiée ».** L'application ne dit jamais qu'un produit est en
+   ligne tant qu'il ne l'a pas **retrouvé au catalogue** avec un contrôle qualité approuvé.
+2. **Un contrôle qualité « PENDING » est « en attente », pas « acceptée ».** Jumia n'a pas
+   tranché : dire « acceptée » ferait croire à une validation qui n'a pas eu lieu. C'est un
+   état distinct, jamais fusionné.
+3. **Un incident technique n'est pas un refus de Jumia.** Le refus vient de la plateforme ; l'incident
+   vient de nous (réseau, quota, erreur de la plateforme). Les deux sont affichés séparément,
+   avec leurs motifs respectifs.
+
+Les anciens libellés (`en_traitement`, `rejetee`) présents dans les enregistrements existants
+sont **normalisés à la lecture** (`normaliserEtat`) : l'historique reste lisible sans migration.
+
+### Ce qui a été fait
+
+| Élément                                    | Détail                                                                                                                                                                                                 |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/lib/product-deployment.ts`            | États partagés et leur libellé, normalisation des anciens états, SKU de la fiche mère, règles de **reprise** et de **fusion** des résultats                                                            |
+| `src/lib/product-deployments.ts`           | Moteur en **deux phases** : `verifierCibles()` (prévisualisation) puis `deployerFiche()`, avec **revalidation** de la fiche avant chaque envoi                                                         |
+| `src/lib/jumia/product-feed.ts`            | Machine d'état de la publication alignée sur le vocabulaire partagé ; `qcStatus = PENDING` → `en_attente`                                                                                              |
+| `src/lib/product-publications.ts`          | Lecture **multi-boutique** avec le nom de la boutique ; normalisation d'état à la lecture                                                                                                              |
+| `POST /api/produits/deployer/verifier`     | Prévisualisation : un verdict et un motif **par boutique**, sans envoi                                                                                                                                 |
+| `GET /api/produits/publications`           | Suivi multi-boutique, **borné aux boutiques lisibles** par l'appelant                                                                                                                                  |
+| `src/components/product-creation-form.tsx` | Prévisualisation boutique par boutique (prix, stock, devise, détails d'exclusion), « Retour pour modification », « Confirmer et déployer », suivi avec le nom de la boutique et rafraîchissement ciblé |
+| `src/lib/product-variants.ts`              | Correction : la valeur de variation n'est exigée que si la catégorie porte un attribut de variation                                                                                                    |
+
+### La reprise, contrôlée
+
+Une boutique en échec technique peut être **reprise**, et une seule : le bouton « Reprendre les
+boutiques en échec » ne renvoie que les boutiques concernées, avec **exactement la fiche déjà
+envoyée** (et non une fiche recomposée, qui pourrait différer). Les boutiques déjà servies ne
+sont pas réessayées : Jumia refuse un SKU déjà envoyé, et le double envoi créerait deux fiches
+concurrentes. Les résultats sont **fusionnés** : une boutique déjà servie garde son résultat,
+une boutique en échec est remplacée par le nouveau.
+
+Les règles sont **pures et partagées** (`ciblesAReprendre`, `fusionnerResultats`) : l'écran et
+le serveur ne peuvent pas diverger.
+
+### Deux défauts trouvés et corrigés au passage
+
+Ces deux défauts ont été trouvés **en écrivant les tests** du parcours, et ils bloquaient
+l'envoi dans des catégories réelles :
+
+| Défaut                                                                                                                                                                                         | Gravité | Correction                                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| La valeur de variation était exigée **même sans attribut de variation** : une catégorie sans variation ne pouvait **jamais** partir                                                            | réelle  | `controlerVariantes()` n'exige la valeur que si la catégorie porte un attribut de variation (1 test ajouté)                         |
+| Le **SKU de la fiche mère n'était pas transmis** quand la catégorie n'a pas d'attribut de variation : la fiche partait sans identifiant vendeur, et le contrôle de doublon ne s'appliquait pas | réelle  | `ContenuFiche` porte désormais `sellerSku`, `price` et `stock` ; le SKU de la fiche mère est transmis et contrôlé (4 tests ajoutés) |
+
+### Tests
+
+| Suite                                              | Résultat                                                                                                                                                         |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/__tests__/product-deployment.test.ts`     | **32 tests** (12 → 32) : états, normalisation, reprise, fusion, SKU                                                                                              |
+| `src/lib/__tests__/product-variants.test.ts`       | **25 tests** (24 → 25) : la valeur de variation n'est exigée que si l'attribut existe                                                                            |
+| `src/lib/__tests__/jumia-product-creation.test.ts` | **31 tests** : contrôle qualité « PENDING » → « en attente », vocabulaire partagé                                                                                |
+| `e2e/publication-produit-jumia.spec.ts`            | **10 scénarios** (7 → 10) : prévisualisation **sans envoi**, parcours complet de l'interface (aperçu → retour → confirmation), suivi multi-boutique et périmètre |
+| `e2e/accessibilite.spec.ts`                        | **12/12** — la page « Ajouter un produit » passe le WCAG 2.1 AA                                                                                                  |
+| Suite Vitest complète                              | **654 réussis / 7 ignorés**, 0 échec                                                                                                                             |
+| Suite E2E complète                                 | **137/137 verts**                                                                                                                                                |
+| Typecheck · lint · format · build                  | verts                                                                                                                                                            |
+
+Les demandes de test du suivi sont insérées **directement en base** par
+`e2e/helpers/publication-fixtures.ts` : aucun appel Jumia, aucun flux, aucune publication.
+
+**Aucune publication Jumia n'a été déclenchée.** `product_publications` reste à **0 ligne**.
 
 ## Lot 3 — « Ajouter un produit » : déploiement multiboutique (22/11/2026)
 

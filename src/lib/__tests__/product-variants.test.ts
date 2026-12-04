@@ -200,6 +200,16 @@ describe("contrôle des variantes", () => {
     expect(problemes.some((row) => row.raison.includes("pas d'attribut de variation"))).toBe(true);
   });
 
+  it("n'exige pas de valeur de variation quand la catégorie n'en porte pas", () => {
+    // Sans attribut de variation, la fiche est unique : exiger une valeur
+    // rendrait la fiche impossible à envoyer.
+    const problemes = controlerVariantes({
+      attributes: [],
+      variantes: [variante({ valeur: "", sellerSku: "SKU-001" })],
+    });
+    expect(problemes).toHaveLength(0);
+  });
+
   it("borne le nombre de variantes", () => {
     const variantes = Array.from({ length: VARIANTES_NOMBRE_MAX + 1 }, (_, index) =>
       variante({ valeur: `V${index}`, sellerSku: `SKU-${index}` }),

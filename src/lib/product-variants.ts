@@ -220,12 +220,17 @@ export function controlerVariantes(input: {
     const valeur = variante.valeur.trim();
 
     if (!valeur) {
-      problemes.push({
-        champ: `variantes.${index}.valeur`,
-        label: `${label}${suffixe}`,
-        raison:
-          "La valeur de variation est obligatoire : c'est elle qui distingue les fiches d'un même ensemble.",
-      });
+      // La valeur de variation n'a de sens que si la catégorie porte un
+      // attribut de variation. Sans lui, la fiche est unique : exiger une
+      // valeur rendrait la fiche impossible à envoyer.
+      if (attribut) {
+        problemes.push({
+          champ: `variantes.${index}.valeur`,
+          label: `${label}${suffixe}`,
+          raison:
+            "La valeur de variation est obligatoire : c'est elle qui distingue les fiches d'un même ensemble.",
+        });
+      }
     } else {
       if (attribut && estListeFermee(attribut)) {
         const autorise = attribut.options.some(

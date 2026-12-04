@@ -13,6 +13,7 @@ import {
   readJumiaError,
   PUBLICATION_STATES,
 } from "@/lib/jumia/product-feed";
+import { ETATS_DEPLOIEMENT } from "@/lib/product-deployment";
 
 /**
  * Création d'un produit chez Jumia — formes réelles de l'API.
@@ -343,20 +344,18 @@ describe("charge utile du flux de création", () => {
 });
 
 describe("état d'une publication", () => {
-  it("distingue demande envoyée, traitement, acceptée, rejetée et publiée", () => {
+  it("distingue demande envoyée, traitement, acceptée, refusée et publiée", () => {
     expect(mapPublicationState({ feedStatus: null, failed: 0, errors: [] })).toBe("envoyee");
-    expect(mapPublicationState({ feedStatus: "PENDING", failed: 0, errors: [] })).toBe(
-      "en_traitement",
-    );
+    expect(mapPublicationState({ feedStatus: "PENDING", failed: 0, errors: [] })).toBe("en_cours");
     expect(mapPublicationState({ feedStatus: "IN_PROGRESS", failed: 0, errors: [] })).toBe(
-      "en_traitement",
+      "en_cours",
     );
     expect(mapPublicationState({ feedStatus: "COMPLETED", failed: 0, errors: [] })).toBe(
       "acceptee",
     );
-    expect(mapPublicationState({ feedStatus: "FAILED", failed: 1, errors: [] })).toBe("rejetee");
+    expect(mapPublicationState({ feedStatus: "FAILED", failed: 1, errors: [] })).toBe("refusee");
     expect(mapPublicationState({ feedStatus: "COMPLETED", failed: 0, errors: ["x"] })).toBe(
-      "rejetee",
+      "refusee",
     );
   });
 
@@ -383,27 +382,49 @@ describe("état d'une publication", () => {
         feedStatus: "COMPLETED",
         failed: 0,
         errors: [],
-        published: { qcStatus: "PENDING", active: true, visible: true },
+        published: { qcStatus: "REJECTED", active: false, visible: false },
       }),
-    ).toBe("acceptee");
+    ).toBe("refusee");
+  });
+
+  it("présente un contrôle qualité en attente comme « en attente », jamais comme accepté", () => {
+    // Le QC « PENDING » n'a pas tranché : la fiche n'est ni refusée ni
+    // validée. Le dire « acceptée » ferait croire à une validation.
     expect(
       mapPublicationState({
         feedStatus: "COMPLETED",
         failed: 0,
         errors: [],
-        published: { qcStatus: "REJECTED", active: false, visible: false },
+        published: { qcStatus: "PENDING", active: true, visible: true },
       }),
-    ).toBe("rejetee");
+    ).toBe("en_attente");
+    expect(PUBLICATION_STATES.en_attente.label).toContain("attente");
+    expect(PUBLICATION_STATES.en_attente.label).not.toContain("Acceptée");
   });
 
-  it("documente les cinq états", () => {
+  it("documente les états de la publication", () => {
     expect(Object.keys(PUBLICATION_STATES).sort()).toEqual([
       "acceptee",
-      "en_traitement",
+      "echec_technique",
+      "en_attente",
+      "en_cours",
       "envoyee",
+      "inconnue",
       "publiee",
-      "rejetee",
+      "refusee",
     ]);
+  });
+
+  it("partage le même vocabulaire que le déploiement", () => {
+    // Un état ne doit pas vouloir dire deux choses selon l'écran.
+    expect(PUBLICATION_STATES.envoyee).toBe(ETATS_DEPLOIEMENT.envoyee);
+    expect(PUBLICATION_STATES.en_cours).toBe(ETATS_DEPLOIEMENT.en_cours);
+    expect(PUBLICATION_STATES.en_attente).toBe(ETATS_DEPLOIEMENT.en_attente);
+    expect(PUBLICATION_STATES.acceptee).toBe(ETATS_DEPLOIEMENT.acceptee);
+    expect(PUBLICATION_STATES.publiee).toBe(ETATS_DEPLOIEMENT.publiee);
+    expect(PUBLICATION_STATES.refusee).toBe(ETATS_DEPLOIEMENT.refusee);
+    expect(PUBLICATION_STATES.echec_technique).toBe(ETATS_DEPLOIEMENT.echec_technique);
+    expect(PUBLICATION_STATES.inconnue).toBe(ETATS_DEPLOIEMENT.inconnue);
   });
 });
 

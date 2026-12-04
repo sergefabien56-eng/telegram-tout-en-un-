@@ -438,3 +438,43 @@ Tests : 28 tests unitaires nouveaux (`product-fields.test.ts`), 1 scénario E2E 
 
 Lots restants : images (Lot 1), variantes (Lot 2), déploiement multiboutique (Lot 3), déploiement
 et suivi (Lot 4), MIMI élargi (Lot 5).
+
+---
+
+## Addendum — Lot 4 réalisé (22/11/2026)
+
+Les points 9 et 10 du plan sont livrés.
+
+**9. Parcours de déploiement.** « Prévisualiser le déploiement » ouvre un aperçu **boutique par
+boutique** : nom de la boutique, verdict (« prête à recevoir » ou « écartée »), motif, prix et
+stock dans sa devise, nombre d'images et de variantes, détails d'exclusion. La route
+`POST /api/produits/deployer/verifier` ne crée **aucun** flux et **aucune** publication : c'est
+une vérification. Deux boutons suivent — « Retour pour modification » (la fiche est conservée
+telle quelle) et « Confirmer et deploying » (l'envoi n'a lieu qu'ici).
+
+**10. Traitement indépendant, reprise, états.** Chaque boutique garde son résultat ; les
+boutiques déjà servies ne sont pas réessayées ; la reprise ne renvoie que les boutiques en
+échec, avec **exactement** la fiche déjà envoyée. Les états sont distincts jusqu'au bout :
+`a_envoyer`, `envoyee`, `en_cours`, `en_attente`, `acceptee`, `publiee`, `refusee`,
+`echec_technique`, `inconnue`. Un contrôle qualité « PENDING » est « en attente » — jamais
+« acceptée ». Un incident technique reste distinct d'un refus de Jumia. Le suivi se lit
+boutique par boutique (`GET /api/produits/publications`), borné aux boutiques lisibles, et le
+rafraîchissement ne relit qu'une demande, dans sa boutique.
+
+Les anciens libellés (`en_traitement`, `rejetee`) sont normalisés à la lecture : l'historique
+reste lisible sans migration.
+
+**Deux défauts trouvés en écrivant les tests**, tous deux bloquants pour des catégories réelles :
+
+- la valeur de variation était exigée **même sans attribut de variation** — une catégorie sans
+  variation ne pouvait jamais partir ;
+- le **SKU de la fiche mère n'était pas transmis** sans variante — la fiche partait sans
+  identifiant vendeur et le contrôle de doublon ne s'appliquait pas.
+
+Tests : 20 tests unitaires ajoutés (`product-deployment` 12 → 32, `product-variants` 24 → 25,
+`jumia-product-creation` 31), 3 scénarios E2E ajoutés (prévisualisation sans envoi, parcours
+complet de l'interface, suivi multi-boutique avec périmètre). Suite unitaire **654 réussis /
+7 ignorés**, suite E2E **137/137**, audit WCAG **12/12**, typecheck, lint et build verts.
+**Aucune publication Jumia déclenchée** — `product_publications` reste à 0 ligne.
+
+Lot restant : MIMI élargi et tests (Lot 5).

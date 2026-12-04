@@ -1,13 +1,13 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import {
   fetchFeedStatus,
   findPublishedProduct,
   mapPublicationState,
-  PUBLICATION_STATES,
   type PublicationState,
 } from "@/lib/jumia/product-feed";
 import type { JumiaAccountScope } from "@/lib/jumia/request";
+import { ETATS_DEPLOIEMENT, normaliserEtat, type EtatDeploiement } from "@/lib/product-deployment";
 
 /**
  * Suivi des créations de produits envoyées à Jumia.
@@ -23,7 +23,7 @@ export type PublicationRow = typeof schema.productPublications.$inferSelect;
 export type PublicPublication = {
   id: string;
   sellerSku: string;
-  status: PublicationState;
+  status: EtatDeploiement;
   statusLabel: string;
   statusDetail: string;
   feedId: string | null;
@@ -37,8 +37,10 @@ export type PublicPublication = {
 
 function toPublic(row: PublicationRow): PublicPublication {
   const errors = Array.isArray(row.errors) ? (row.errors as string[]) : [];
-  const etat = row.status as PublicationState;
-  const meta = PUBLICATION_STATES[etat];
+  // Les enregistrements créés avant les états distincts portent `en_traitement`
+  // et `rejetee` : on les ramène au vocabulaire actuel.
+  const etat = normaliserEtat(row.status);
+  const meta = ETATS_DEPLOIEMENT[etat];
   return {
     id: row.id,
     sellerSku: row.sellerSku,
@@ -64,6 +66,34 @@ export async function listPublications(shopId: string): Promise<PublicPublicatio
     .orderBy(desc(schema.productPublications.submittedAt))
     .limit(50);
   return rows.map(toPublic);
+}
+
+/**
+ * Publications de **plusieurs** boutiques, avec le nom de chacune.
+ *
+ * C'est le suivi **indépendant** : un déploiement multi-boutique produit une
+ * ligne par boutique, et le vendeur doit pouvoir les lire côte à côte —
+ * sans qu'une boutique puisse en masquer une autre.
+ *
+ * `shopIds` vient toujours de la liste des boutiques accessibles à
+ * l'appelant : on ne sort jamais du périmètre autorisé.
+ */
+export async function listPublicationsForShops(
+  shopIds: string[],
+): Promise<(PublicPublication & { shopId: string; shopName: string })[]> {
+  if (shopIds.length === 0) return [];
+  const rows = await getDb()
+    .select({ publication: schema.productPublications, shopName: schema.shops.name })
+    .from(schema.productPublications)
+    .innerJoin(schema.shops, eq(schema.productPublications.shopId, schema.shops.id))
+    .where(inArray(schema.productPublications.shopId, shopIds))
+    .orderBy(desc(schema.productPublications.submittedAt))
+    .limit(100);
+  return rows.map((row) => ({
+    ...toPublic(row.publication),
+    shopId: row.publication.shopId,
+    shopName: row.shopName,
+  }));
 }
 
 /** Une publication par identifiant (limitée à la boutique). */

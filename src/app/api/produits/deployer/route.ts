@@ -38,6 +38,13 @@ const schema = z.object({
       .array(z.object({ url: z.string().trim().min(1) }))
       .min(1, "Au moins une image est obligatoire.")
       .max(8, "Jumia accepte au plus 8 images."),
+    sellerSku: z
+      .string()
+      .trim()
+      .min(3, "Le SKU vendeur est obligatoire.")
+      .max(64, "Le SKU vendeur est trop long."),
+    price: z.number().positive("Le prix doit être supérieur à zéro."),
+    stock: z.number().int().min(0),
     attributes: z
       .array(z.object({ name: z.string().trim().min(1), value: z.string().trim() }))
       .default([]),

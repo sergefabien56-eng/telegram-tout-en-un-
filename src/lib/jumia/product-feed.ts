@@ -1,20 +1,25 @@
 import { jumiaGet, jumiaPost, type JumiaAccountScope } from "./request";
 import type { ProductCreationInput } from "./catalog-referentiel";
+import { ETATS_DEPLOIEMENT } from "@/lib/product-deployment";
 
 /**
  * Création d'un produit chez Jumia — **asynchrone**.
  *
  * Jumia ne publie pas le produit pendant l'appel : elle renvoie un `feedId`,
  * traite le flux en arrière-plan (`GET /feeds/{id}`) puis contrôle le contenu
- * (QC). On distingue donc cinq états, jamais un « publié » au clic :
+ * (QC). On distingue donc plusieurs états, jamais un « publié » au clic :
  *
  * | État        | Signification                                              |
  * |-------------|------------------------------------------------------------|
  * | `envoyee`   | Jumia a reçu la demande (feed créé)                       |
- * | `en_traitement` | le flux est en cours (PENDING / IN_PROGRESS)            |
+ * | `en_cours`  | le flux est en cours (PENDING / IN_PROGRESS)               |
+ * | `en_attente`| la fiche existe, son contrôle qualité n'a pas tranché     |
  * | `acceptee`  | le flux est terminé sans erreur (COMPLETED, failed = 0)    |
- * | `rejetee`   | le flux a échoué, ou un produit a été refusé               |
+ * | `refusee`   | le flux a échoué, ou un produit a été refusé              |
  * | `publiee`   | le produit existe au catalogue et son QC est approuvé      |
+ *
+ * Le vocabulaire est **partagé** avec le déploiement multiboutique : un
+ * état ne veut pas dire deux choses selon l'écran où on le lit.
  */
 
 /* -------------------------------------------------------------------------- */
@@ -312,39 +317,42 @@ export async function findPublishedProduct(
 /* Interprétation (pure)                                                       */
 /* -------------------------------------------------------------------------- */
 
-/** États présentés à l'utilisateur. */
-export type PublicationState = "envoyee" | "en_traitement" | "acceptee" | "rejetee" | "publiee";
+/**
+ * État d'une publication.
+ *
+ * Le vocabulaire est **partagé** avec le déploiement multiboutique
+ * (`src/lib/product-deployment.ts`) : un état ne veut pas dire deux choses
+ * selon l'écran où on le lit.
+ */
+export type PublicationState =
+  | "envoyee"
+  | "en_cours"
+  | "en_attente"
+  | "acceptee"
+  | "publiee"
+  | "refusee"
+  | "echec_technique"
+  | "inconnue";
 
-/** Libellé et description de chaque état. */
+/**
+ * Libellé et description de chaque état.
+ *
+ * Le vocabulaire est **partagé** avec le déploiement multiboutique
+ * (`src/lib/product-deployment.ts`) : un état ne veut pas dire deux choses
+ * selon l'écran où on le lit.
+ */
 export const PUBLICATION_STATES: Record<
   PublicationState,
   { label: string; detail: string; tone: "muted" | "info" | "success" | "danger" }
 > = {
-  envoyee: {
-    label: "Demande envoyée",
-    detail: "Jumia a reçu la demande. Le traitement commence.",
-    tone: "info",
-  },
-  en_traitement: {
-    label: "En traitement",
-    detail: "Jumia traite la fiche. Le produit n'est pas encore en ligne.",
-    tone: "info",
-  },
-  acceptee: {
-    label: "Acceptée",
-    detail: "Jumia a accepté la fiche. Le contrôle qualité reste à passer.",
-    tone: "info",
-  },
-  rejetee: {
-    label: "Rejetée",
-    detail: "Jumia a refusé la fiche. Les motifs sont indiqués ci-dessous.",
-    tone: "danger",
-  },
-  publiee: {
-    label: "Publiée",
-    detail: "Le produit est en ligne et son contrôle qualité est approuvé.",
-    tone: "success",
-  },
+  envoyee: ETATS_DEPLOIEMENT.envoyee,
+  en_cours: ETATS_DEPLOIEMENT.en_cours,
+  en_attente: ETATS_DEPLOIEMENT.en_attente,
+  acceptee: ETATS_DEPLOIEMENT.acceptee,
+  publiee: ETATS_DEPLOIEMENT.publiee,
+  refusee: ETATS_DEPLOIEMENT.refusee,
+  echec_technique: ETATS_DEPLOIEMENT.echec_technique,
+  inconnue: ETATS_DEPLOIEMENT.inconnue,
 };
 
 /**
@@ -364,11 +372,14 @@ export function mapPublicationState(input: {
     return "publiee";
   }
   // Un contrôle qualité « PENDING » n'est pas un refus : la fiche est encore
-  // en cours d'examen. Seul un refus effectif est un rejet.
-  if (published && published.qcStatus === "REJECTED") return "rejetee";
-  if (feedStatus === "FAILED" || failed > 0 || errors.length > 0) return "rejetee";
+  // en cours d'examen, et elle n'est pas davantage acceptée. C'est un état
+  // distinct — « en attente » — pour ne pas laisser croire que la fiche est
+  // validée alors que le contrôle qualité n'a pas tranché.
+  if (published && published.qcStatus === "PENDING") return "en_attente";
+  if (published && published.qcStatus === "REJECTED") return "refusee";
+  if (feedStatus === "FAILED" || failed > 0 || errors.length > 0) return "refusee";
   if (feedStatus === "COMPLETED") return "acceptee";
-  if (feedStatus === "IN_PROGRESS" || feedStatus === "PENDING") return "en_traitement";
+  if (feedStatus === "IN_PROGRESS" || feedStatus === "PENDING") return "en_cours";
   return "envoyee";
 }
 

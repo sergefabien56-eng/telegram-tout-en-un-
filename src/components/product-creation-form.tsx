@@ -30,7 +30,12 @@ import {
   type ImageFiche,
 } from "@/lib/product-images-rules";
 import { controlerFiche, ordonnerAttributs } from "@/lib/product-preparation";
-import { DEPLOIEMENT_BOUTIQUES_MAX } from "@/lib/product-deployment";
+import {
+  DEPLOIEMENT_BOUTIQUES_MAX,
+  ciblesAReprendre,
+  fusionnerResultats,
+  type ContenuFiche,
+} from "@/lib/product-deployment";
 import {
   VARIANTES_NOMBRE_MAX,
   ajouterVariante,
@@ -89,6 +94,9 @@ type Publication = {
   qcStatus: string | null;
   errors: string[];
   submittedAt: string;
+  /** Boutique concernée : le suivi se lit boutique par boutique. */
+  shopId?: string;
+  shopName?: string;
 };
 
 type Proposal = {
@@ -110,6 +118,19 @@ type ResultatCible = {
   details: string[];
   feedId: string | null;
   publicationId: string | null;
+};
+
+/** Vérification d'une boutique avant l'envoi (prévisualisation). */
+type VerificationCible = {
+  shopId: string;
+  nom: string;
+  eligible: boolean;
+  etat: string;
+  message: string;
+  details: string[];
+  currency: string;
+  price: number;
+  stock: number;
 };
 
 /**
@@ -149,6 +170,27 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
   >({});
   /** Résultats du dernier déploiement, boutique par boutique. */
   const [resultats, setResultats] = useState<ResultatCible[]>([]);
+  /**
+   * Ce qui a été envoyé, et pour quelles boutiques.
+   *
+   * Conservé après l'envoi : le formulaire est vidé, mais une **reprise**
+   * doit pouvoir renvoyer exactement la même fiche aux boutiques qui ont
+   * échoué — pas une fiche recomposée, qui pourrait différer.
+   */
+  const [dernierEnvoi, setDernierEnvoi] = useState<{
+    contenu: ContenuFiche;
+    cibles: { shopId: string; price: number; stock: number }[];
+  } | null>(null);
+  /**
+   * Étape du parcours de déploiement.
+   *
+   * `preparation` : le vendeur remplit la fiche et règle les cibles.
+   * `previsualisation` : ce qui sera envoyé est détaillé boutique par
+   * boutique, avec la possibilité de revenir en arrière ou de confirmer.
+   */
+  const [etape, setEtape] = useState<"preparation" | "previsualisation">("preparation");
+  /** Vérification des cibles, obtenue par la route de prévisualisation. */
+  const [verifications, setVerifications] = useState<VerificationCible[]>([]);
   const [catalogue, setCatalogue] = useState<CatalogState | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryQuery, setCategoryQuery] = useState("");
@@ -308,10 +350,16 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
     [shopId],
   );
 
+  /**
+   * Suivi des demandes, **toutes boutiques confondues**.
+   *
+   * Un déploiement multi-boutique produit une demande par boutique : les
+   * lire côte à côte, avec le nom de la boutique, est la seule façon de
+   * suivre chacune d'elles indépendamment.
+   */
   const loadPublications = useCallback(async () => {
-    if (!shopId) return;
     try {
-      const response = await fetch(`/api/shops/${shopId}/produits/publications`);
+      const response = await fetch("/api/produits/publications");
       const payload = (await response.json().catch(() => null)) as {
         ok?: boolean;
         data?: { publications?: Publication[] };
@@ -320,7 +368,7 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
     } catch {
       // La liste reste vide : aucun chiffre n'est inventé.
     }
-  }, [shopId]);
+  }, []);
 
   useEffect(() => {
     void loadShops();
@@ -489,6 +537,150 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
   }
 
   /**
+   * Reprise **contrôlée** : on ne renvoie que les boutiques qui ont échoué.
+   *
+   * Les boutiques déjà servies ne sont pas réessayées : le serveur refuse
+   * de toute façon un SKU déjà envoyé, et le double envoi créerait deux
+   * fiches concurrentes chez Jumia.
+   */
+  async function reprendre() {
+    // Les règles sont partagées avec le serveur : seules les boutiques
+    // en échec sont reprises, la boutique de référence est exclue.
+    const aReprendre = ciblesAReprendre(resultats, shopId);
+    if (aReprendre.length === 0 || !dernierEnvoi) return;
+    setBusy(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const response = await fetch("/api/produits/deployer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          // La fiche **exactement** envoyée la première fois : c'est elle
+          // qui est reprise, pas une fiche recomposée.
+          contenu: dernierEnvoi.contenu,
+          cibles: aReprendre.map((id) => {
+            const cible = dernierEnvoi.cibles.find((entry) => entry.shopId === id);
+            return cible ?? { shopId: id, price: Number(price), stock: Number(stock) };
+          }),
+        }),
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        data?: {
+          resultats?: ResultatCible[];
+          resume?: { envoyees: number; refusees: number; erreurs: number; total: number };
+        };
+      } | null;
+      if (!response.ok || !payload?.ok) {
+        setError(payload?.error ?? "Reprise impossible.");
+        return;
+      }
+      const reprise = payload.data?.resultats ?? [];
+      // Les résultats sont **fusionnés** : une boutique déjà servie garde
+      // son résultat, une boutique en échec est remplacée par le nouveau.
+      setResultats((prev) => fusionnerResultats(prev, reprise));
+      const resume = payload.data?.resume;
+      setMessage(
+        `Reprise terminée : ${resume?.envoyees ?? 0} boutique(s) sur ${resume?.total ?? 0} ont reçu la demande.`,
+      );
+      await loadPublications();
+    } catch {
+      setError("Erreur réseau pendant la reprise.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /**
+   * La fiche telle qu'elle sera envoyée : un seul endroit la décrit, pour
+   * l'aperçu comme pour l'envoi.
+   */
+  function contenuDeLaFiche() {
+    return {
+      name,
+      description,
+      brandCode,
+      brandName,
+      categoryCode: String(category?.code ?? ""),
+      categoryName: category?.name ?? "",
+      images: images
+        .filter((image) => image.url.trim() !== "")
+        .map((image) => ({ url: image.url.trim() })),
+      // La fiche mère est toujours identifiée : son SKU est ce qui
+      // identifie le produit chez Jumia, même quand la catégorie ne
+      // porte pas d'attribut de variation.
+      sellerSku: sellerSku.trim(),
+      price: Number(price),
+      stock: Number(stock),
+      // Variantes : la première est la fiche mère. Quand la catégorie
+      // n'a pas d'attribut de variation, la fiche reste simple : c'est
+      // Jumia qui décide du regroupement, pas l'application.
+      variants: attributVariation
+        ? variantes.map((ligne) => ({
+            valeur: ligne.valeur.trim(),
+            sellerSku: ligne.sellerSku.trim(),
+            price: Number(ligne.price),
+            stock: Number(ligne.stock),
+          }))
+        : [],
+      pointsForts: pointsForts.filter((puce) => puce.trim() !== ""),
+      attributes: Object.entries(attributeValues)
+        .filter(([, value]) => value.trim() !== "")
+        .map(([key, value]) => ({ name: key, value })),
+    };
+  }
+
+  /** Les boutiques visées, avec leur prix et leur stock. */
+  function ciblesDuDeploiement() {
+    return [
+      { shopId, price: Number(price), stock: Number(stock) },
+      ...cibles.map((id) => ({
+        shopId: id,
+        price: Number(personnalisations[id]?.price ?? price),
+        stock: Number(personnalisations[id]?.stock ?? stock),
+      })),
+    ];
+  }
+
+  /**
+   * Prévisualise le déploiement : ce que chaque boutique va recevoir, et
+   * si elle peut le recevoir. **Rien n'est envoyé** à ce stade.
+   */
+  async function previsualiser() {
+    if (!shopId || !boutique) return;
+    setBusy(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const response = await fetch("/api/produits/deployer/verifier", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contenu: contenuDeLaFiche(),
+          cibles: ciblesDuDeploiement(),
+        }),
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        data?: { verifications?: VerificationCible[] };
+      } | null;
+      if (!response.ok || !payload?.ok) {
+        setError(payload?.error ?? "Vérification impossible.");
+        return;
+      }
+      setVerifications(payload.data?.verifications ?? []);
+      setEtape("previsualisation");
+    } catch {
+      setError("Erreur réseau pendant la vérification.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /**
    * Déploie la fiche sur toutes les boutiques visées.
    *
    * Chaque boutique est traitée **seule** : le serveur renvoie un résultat
@@ -502,52 +694,16 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
     setMessage(null);
     setError(null);
     setResultats([]);
+    // Ce qui part est mémorisé : une reprise renverra **exactement** la
+    // même fiche, même si le formulaire est vidé juste après.
+    const contenu = contenuDeLaFiche();
+    const cibles = ciblesDuDeploiement();
+    setDernierEnvoi({ contenu, cibles });
     try {
-      const ciblesEnvoyees = [
-        {
-          shopId,
-          price: Number(price),
-          stock: Number(stock),
-        },
-        ...cibles.map((id) => ({
-          shopId: id,
-          price: Number(personnalisations[id]?.price ?? price),
-          stock: Number(personnalisations[id]?.stock ?? stock),
-        })),
-      ];
-
       const response = await fetch("/api/produits/deployer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contenu: {
-            name,
-            description,
-            brandCode,
-            brandName,
-            categoryCode: String(category?.code ?? ""),
-            categoryName: category?.name ?? "",
-            images: images
-              .filter((image) => image.url.trim() !== "")
-              .map((image) => ({ url: image.url.trim() })),
-            // Variantes : la première est la fiche mère. Quand la catégorie
-            // n'a pas d'attribut de variation, la fiche reste simple : c'est
-            // Jumia qui décide du regroupement, pas l'application.
-            variants: attributVariation
-              ? variantes.map((ligne) => ({
-                  valeur: ligne.valeur.trim(),
-                  sellerSku: ligne.sellerSku.trim(),
-                  price: Number(ligne.price),
-                  stock: Number(ligne.stock),
-                }))
-              : [],
-            pointsForts: pointsForts.filter((puce) => puce.trim() !== ""),
-            attributes: Object.entries(attributeValues)
-              .filter(([, value]) => value.trim() !== "")
-              .map(([key, value]) => ({ name: key, value })),
-          },
-          cibles: ciblesEnvoyees,
-        }),
+        body: JSON.stringify({ contenu, cibles }),
       });
       const payload = (await response.json().catch(() => null)) as {
         ok?: boolean;
@@ -569,6 +725,8 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
           ? `Demande envoyée pour les ${resume.envoyees} boutique(s). Le produit n'est pas encore publié : le traitement et le contrôle qualité sont en cours.`
           : `Déploiement terminé : ${resume?.envoyees ?? 0} boutique(s) sur ${resume?.total ?? 0} ont reçu la demande.`,
       );
+      setEtape("preparation");
+      setVerifications([]);
       setName("");
       setVariantes([ligneVarianteVide()]);
       setDescription("");
@@ -584,11 +742,14 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
     }
   }
 
-  async function rafraichir(publicationId: string) {
-    if (!shopId) return;
+  async function rafraichir(publicationId: string, boutiqueId?: string) {
+    // La demande appartient à **une** boutique : c'est elle qu'on relit
+    // chez Jumia, jamais l'ensemble des demandes d'un coup.
+    const cible = boutiqueId ?? shopId;
+    if (!cible) return;
     setBusy(true);
     try {
-      const response = await fetch(`/api/shops/${shopId}/produits/publications/${publicationId}`);
+      const response = await fetch(`/api/shops/${cible}/produits/publications/${publicationId}`);
       const payload = (await response.json().catch(() => null)) as {
         ok?: boolean;
         data?: { publication?: Publication; refreshError?: string | null };
@@ -1693,16 +1854,16 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
         </p>
         <button
           type="button"
-          onClick={() => void envoyer()}
+          onClick={() => void previsualiser()}
           disabled={!complet || busy}
           className="focusable mt-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Send className="h-4 w-4" aria-hidden="true" />
           {busy
-            ? "Déploiement en cours…"
+            ? "Vérification en cours…"
             : cibles.length > 0
-              ? `Déployer sur ${cibles.length + 1} boutique(s)`
-              : "Déployer sur Jumia"}
+              ? `Prévisualiser le déploiement sur ${cibles.length + 1} boutique(s)`
+              : "Prévisualiser le déploiement"}
         </button>
         {!complet ? (
           <p className="mt-2 text-xs text-muted">
@@ -1760,17 +1921,129 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
                 </li>
               ))}
             </ul>
+            {resultats.some((row) => row.statut !== "envoyee") ? (
+              <button
+                type="button"
+                onClick={() => void reprendre()}
+                disabled={busy}
+                className="focusable mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-medium text-night hover:bg-surface disabled:opacity-60"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Reprendre les boutiques en échec
+              </button>
+            ) : null}
           </div>
         ) : null}
       </section>
+
+      {/* Prévisualisation : ce qui sera envoyé, boutique par boutique.
+          Rien n'est parti à ce stade — c'est la dernière vérification avant
+          l'envoi, et le retour en arrière est possible. */}
+      {etape === "previsualisation" ? (
+        <section className="card p-5" data-testid="previsualisation">
+          <h2 className="text-sm font-semibold text-night">Prévisualisation du déploiement</h2>
+          <p className="mt-1 text-xs text-muted">
+            Voici ce que chaque boutique va recevoir. Les boutiques écartées le sont avec leur motif
+            : elles n&apos;empêchent pas les autres de partir.
+          </p>
+
+          <ul className="mt-3 space-y-3">
+            {verifications.map((verification) => (
+              <li
+                key={verification.shopId}
+                data-testid="apercu-boutique"
+                className="rounded-lg border border-border p-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-night">{verification.nom}</p>
+                  <p
+                    className={`text-[11px] ${
+                      verification.eligible ? "text-success" : "text-danger"
+                    }`}
+                  >
+                    {verification.eligible ? "Prête à recevoir la fiche" : "Écartée"}
+                  </p>
+                </div>
+                <p className="mt-1 text-[11px] text-muted">{verification.message}</p>
+                <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] sm:grid-cols-3">
+                  <div>
+                    <dt className="text-muted">Nom</dt>
+                    <dd className="text-night">{name || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">SKU</dt>
+                    <dd className="text-night">{sellerSku || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Prix</dt>
+                    <dd className="text-night">
+                      {verification.price || "—"} {verification.currency}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Stock</dt>
+                    <dd className="text-night">{verification.stock}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Images</dt>
+                    <dd className="text-night">{images.length}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Variantes</dt>
+                    <dd className="text-night">{variantes.length}</dd>
+                  </div>
+                </dl>
+                {verification.details.length > 0 ? (
+                  <ul className="mt-2 space-y-0.5">
+                    {verification.details.map((detail) => (
+                      <li key={detail} className="text-[11px] text-muted">
+                        {detail}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setEtape("preparation")}
+              disabled={busy}
+              className="focusable inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-medium text-night hover:bg-surface disabled:opacity-60"
+            >
+              Retour pour modification
+            </button>
+            <button
+              type="button"
+              onClick={() => void envoyer()}
+              disabled={busy || verifications.every((row) => !row.eligible)}
+              className="focusable inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              {busy ? "Envoi en cours…" : "Confirmer et déployer"}
+            </button>
+          </div>
+          {verifications.every((row) => !row.eligible) ? (
+            <p className="mt-2 text-[11px] text-danger">
+              Aucune boutique ne peut recevoir cette fiche : corrigez ce qui est indiqué, puis
+              revenez.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="card p-5">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-night">
           <Package className="h-4 w-4" aria-hidden="true" />
           Demandes envoyées
+          <span className="text-[11px] font-normal text-muted">toutes boutiques accessibles</span>
         </h2>
         {publications.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">Aucune demande envoyée pour cette boutique.</p>
+          <p className="mt-3 text-sm text-muted">
+            Aucune demande envoyée sur les boutiques accessibles.
+          </p>
         ) : (
           <ul className="mt-3 divide-y divide-border">
             {publications.map((publication) => (
@@ -1778,6 +2051,9 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-medium text-night">{publication.sellerSku}</p>
+                    {publication.shopName ? (
+                      <p className="text-[11px] text-muted">Boutique : {publication.shopName}</p>
+                    ) : null}
                     <p className="text-xs text-muted">
                       {publication.statusLabel} — {publication.statusDetail}
                     </p>
@@ -1796,7 +2072,7 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
                   </div>
                   <button
                     type="button"
-                    onClick={() => void rafraichir(publication.id)}
+                    onClick={() => void rafraichir(publication.id, publication.shopId)}
                     disabled={busy}
                     className="focusable inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-night hover:bg-surface disabled:opacity-60"
                   >
