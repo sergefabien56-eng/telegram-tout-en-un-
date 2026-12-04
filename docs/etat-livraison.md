@@ -71,6 +71,12 @@ variantes maximum** par fiche (garde locale : au-delà, la fiche devient invéri
 
 **Aucune publication Jumia n'a été déclenchée.** `product_publications` reste à **0 ligne**.
 
+### Déploiement
+
+Commit `cbf53dc` poussé : CI **success**, workflow « Déploiement Render » **success**,
+production active sur `cbf53dc` (`/api/health` → `status: ok`), smoke production **30/30**.
+`product_publications` vérifié à **0 ligne** après déploiement.
+
 ## Lot 1 — « Ajouter un produit » : images conformes à Jumia (22/11/2026)
 
 Le formulaire ne proposait qu'**une** image (`imageUrl`), et le serveur n'en contrôlait
