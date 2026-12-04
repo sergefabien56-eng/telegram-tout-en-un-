@@ -510,6 +510,12 @@ L'API MIMI contrôle désormais la permission **`mimi:use`**, distincte de `prod
 expose l'action `contenu`. Le parcours n'écrit chez Jumia : ni flux, ni publication, ni quota
 d'écriture.
 
+**Parcours exercé pour de vrai en production** (`node scripts/verif-mimi-contenu-production.mjs`,
+12 succès / 0 échec, capture `captures/mimi-contenu-production.png`) : le parcours 4 répond
+avec le vrai moteur IA, les propositions portent provenance et fiabilité, un refus est mémorisé
+et la régénération ne redonne pas la proposition refusée, et **aucune publication Jumia** n'est
+créée.
+
 **Défaut trouvé en production, en exerçant le parcours pour de vrai** (le vrai moteur IA a
 proposé le mot-clé « asperseur **pcv** 50 mm ») : une faute de frappe dans un mot-clé n'était pas
 signalée. Elle l'est désormais — la proposition est **conservée**, sa fiabilité passe à « à

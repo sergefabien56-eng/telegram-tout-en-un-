@@ -26,9 +26,10 @@ poids, une mesure, une photo).
   du texte) : la proposition refusée **ne revient pas**, même après une régénération.
 - Une **faute de frappe** est signalée. Le vrai moteur IA l'a faite en production : il a
   proposé le mot-clé « asperseur **pcv** 50 mm ». La proposition est **conservée** — c'est le
-  vendeur qui décide — mais sa fiabilité passe à « à confirmer » et le mot fautif est nommé.
-  Seule une quasi-égalité est signalée (« pcv » pour « pvc ») : un synonyme légitime
-  (« arrosage » pour « irrigation ») n'est jamais traité comme une faute.
+  vendeur qui décide — mais sa fiabilité passe à « à confirmer » et le message nomme les deux
+  mots : « pcv » ressemble à « pvc », qui figure dans vos informations. Seule une
+  quasi-égalité est signalée : un synonyme légitime (« arrosage » pour « irrigation ») et
+  une différence de pluriel ne sont jamais traités comme une faute.
 - « Régénérer » redemande une proposition **différente**, en transmettant les refus au serveur.
 - **Appliquer** ne remplace rien : les points forts proposés **complètent** les puces du
   vendeur (sans doublon, sans écrasement), et les mots-clés ne sont écrits que là où la
@@ -64,6 +65,21 @@ consommé. Seul le quota d'IA de l'assistant est utilisé, et il est conditionn�
 Suite unitaire complète : **690 réussis / 7 ignorés**. Suite E2E complète : **140/140 verts**.
 
 **Aucune publication Jumia n'a été déclenchée.**
+
+### Vérification dans la production réelle
+
+Le parcours a été exercé **pour de vrai** en production, avec le vrai moteur IA — pas
+seulement avec des réponses simulées. Script reproductible :
+`node scripts/verif-mimi-contenu-production.mjs` (**12 succès, 0 échec**) :
+
+- le parcours 4 est affiché et actionnable ;
+- des points forts et des mots-clés sont proposés, avec provenance et fiabilité ;
+- les améliorations sont bien celles des règles ;
+- aucune proposition n'est appliquée sans clic ;
+- un refus retire la proposition, et la régénération ne la redonne pas ;
+- **aucune publication Jumia** n'est créée.
+
+Capture : `captures/mimi-contenu-production.png`.
 
 ### Mise en production
 

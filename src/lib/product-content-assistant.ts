@@ -172,13 +172,13 @@ export function normaliserPropositionsContenu(
 /**
  * La raison affichée, augmentée de l'avertissement de faute de frappe.
  */
-function raisonProposition(brut: unknown, faute: string | null): string {
+function raisonProposition(brut: unknown, faute: FauteDeFrappe | null): string {
   const base =
     typeof brut === "string" && brut.trim()
       ? brut.trim()
       : "Proposition MIMI : relisez-la avant de l'appliquer.";
   if (!faute) return base.slice(0, 300);
-  const avertissement = `Attention : « ${faute} » ressemble à un mot de vos informations : vérifiez l'orthographe.`;
+  const avertissement = `« ${faute.mot} » ressemble à « ${faute.source} », qui figure dans vos informations : vérifiez l'orthographe.`;
   return `${base} ${avertissement}`.slice(0, 300);
 }
 
@@ -232,6 +232,16 @@ function memeAuPluriel(a: string, b: string): boolean {
 }
 
 /**
+ * Une faute de frappe repérée dans une proposition.
+ */
+export type FauteDeFrappe = {
+  /** Le mot écrit par le modèle. */
+  mot: string;
+  /** Le mot du vendeur dont il se rapproche à une faute près. */
+  source: string;
+};
+
+/**
  * Cherche une faute de frappe dans une proposition.
  *
  * On ne retient qu'une **quasi-égalité** : un mot de la proposition absent
@@ -239,9 +249,9 @@ function memeAuPluriel(a: string, b: string): boolean {
  * (« pcv » pour « pvc »). Un synonyme légitime — « arrosage » pour
  * « irrigation » — n'est jamais signalé : il n'est pas une faute.
  *
- * Renvoie le mot fautif, ou `null`.
+ * Renvoie le mot fautif et le mot d'origine, ou `null`.
  */
-export function detecterFauteDeFrappe(texte: string, sources: string[]): string | null {
+export function detecterFauteDeFrappe(texte: string, sources: string[]): FauteDeFrappe | null {
   if (sources.length === 0) return null;
   const motsSource = new Set<string>();
   for (const source of sources) {
@@ -268,7 +278,7 @@ export function detecterFauteDeFrappe(texte: string, sources: string[]): string 
         proche = candidat;
       }
     }
-    if (proche !== null && distance <= 1) return mot;
+    if (proche !== null && distance <= 1) return { mot, source: proche };
   }
   return null;
 }

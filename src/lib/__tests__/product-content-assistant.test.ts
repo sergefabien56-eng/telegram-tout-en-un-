@@ -154,7 +154,10 @@ describe("faute de frappe dans une proposition", () => {
   ];
 
   it("signale un mot à une faute d'un mot des informations du vendeur", () => {
-    expect(detecterFauteDeFrappe("asperseur pcv 50 mm", SOURCES)).toBe("pcv");
+    expect(detecterFauteDeFrappe("asperseur pcv 50 mm", SOURCES)).toEqual({
+      mot: "pcv",
+      source: "pvc",
+    });
   });
 
   it("ne signale pas un mot bien orthographié", () => {
@@ -187,6 +190,7 @@ describe("faute de frappe dans une proposition", () => {
     expect(propositions).toHaveLength(1);
     expect(propositions[0]?.fiabilite).toBe("faible");
     expect(propositions[0]?.raison).toContain("pcv");
+    expect(propositions[0]?.raison).toContain("pvc");
     expect(propositions[0]?.raison).toContain("orthographe");
   });
 
