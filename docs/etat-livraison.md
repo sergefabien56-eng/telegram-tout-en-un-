@@ -63,6 +63,13 @@ partiel n'est jamais présenté comme un succès.
 
 **Aucune publication Jumia n'a été déclenchée.** `product_publications` reste à **0 ligne**.
 
+### Déploiement
+
+Commit `ca6b193` poussé : CI **success**, workflow « Déploiement Render » **success**,
+production active sur `ca6b193` (`/api/health` → `status: ok`, `migrations.ok: true`), smoke
+production **30/30**. Migration `0023_product_drafts` appliquée au démarrage, table
+`product_drafts` présente. `product_publications` et `product_drafts` vérifiés à **0 ligne**.
+
 ## Lot 2 — « Ajouter un produit » : variantes (22/11/2026)
 
 Le formulaire n'envoyait qu'**une** fiche, avec `variation: "1"` en dur. Or l'API Jumia exige,
