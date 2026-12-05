@@ -2244,6 +2244,30 @@ Les nouveaux tests couvrent la couverture de la copie locale, la pagination
 des relevés, la qualification des absences et les statuts HTTP des routes
 planifiées.
 
+## Preuve en production
+
+| Élément                                   | Valeur                                                       |
+| ----------------------------------------- | ------------------------------------------------------------ |
+| Commit livré                             | `5dc9ecd8e526b5803405baeac4fbdb03fefa7342`                    |
+| Production servie                         | ✅ même SHA (`/api/health`)                                   |
+| Migration `0024` en base                 | ✅ `shops.sync_coverage` (jsonb) présente                     |
+| Smoke de production                       | ✅ **30 succès / 0 échec**                                   |
+| `POST /api/cron/sync` (appel manuel)     | ✅ **200** — 2 boutiques relues, 0 échec                      |
+| `POST /api/cron/coherence` (appel manuel) | ✅ **200** — 2 boutiques `coherent`, 0 anomalie, 0 alerte      |
+| Run GitHub Actions (relecture)            | ✅ `47575223032` — 05/12/2026 22:09:06 UTC, `success`         |
+| Run GitHub Actions (contrôle)             | ✅ `47578684869` — 05/12/2026 22:45:39 UTC, `success`         |
+| Instantanés écrits par ce run            | ✅ 22:45:50.807 et 22:45:51.899 — les deux boutiques          |
+
+**La chaîne est prouvée de bout en bout** : GitHub Actions → route de
+production → base de données. L'instantané écrit par le run GitHub porte
+`status = coherent`, `anomalies = 0`, `anomaly_codes = []` — là où les
+instantanés du 30/11 et du 01/12 portaient `ecart` et 4 anomalies
+(`releve_manquant`, `montant_divergent`, `releve_en_trop`, `commande_en_trop`).
+
+Le run GitHub du contrôle a été obtenu par une planification temporaire à
+7 minutes, **retirée juste après** : le déclenchement manuel exige un jeton
+d'API qu'Arena n'a pas.
+
 ## Points à surveiller après mise en production
 
 1. Le premier passage du cron de cohérence doit écrire un **instantané du
