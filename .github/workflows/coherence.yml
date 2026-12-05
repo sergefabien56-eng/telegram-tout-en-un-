@@ -23,10 +23,6 @@ name: Contrôle de cohérence quotidien
 on:
   schedule:
     - cron: "35 5 * * *"
-    # TEMPORAIRE — preuve d'exécution : permet de vérifier la chaîne
-    # complète (GitHub Actions → route → instantané en base) sans attendre
-    # la nuit. À supprimer après la vérification.
-    - cron: "*/7 * * * *"
   workflow_dispatch:
 
 permissions:
