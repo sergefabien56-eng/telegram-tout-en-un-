@@ -1,6 +1,8 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { syncShopOrders } from "@/lib/orders-sync";
+import { syncShopPayments } from "@/lib/payments-sync";
+import { syncShopCatalog } from "@/lib/catalog-sync";
 
 /**
  * Synchronisation automatique des commandes.
@@ -120,12 +122,7 @@ export async function startAutoSync(params: {
   // l'API Jumia pour afficher la page.
   void (async () => {
     try {
-      await syncShopOrders({
-        userId: params.userId,
-        shopId: params.shopId,
-        days: AUTO_SYNC_WINDOW_DAYS,
-        followUpdates: true,
-      });
+      await relireBoutique(params.userId, params.shopId);
     } catch (error) {
       console.error("[auto-sync] relecture impossible", params.shopId, error);
     }
@@ -135,37 +132,236 @@ export async function startAutoSync(params: {
 }
 
 /**
- * Relit **toutes** les boutiques rattachées à un compte vendeur.
+ * Relit **une** boutique rattachée, de façon **bloquante**.
  *
  * Utilisé par la tâche planifiée : le vendeur n'a pas besoin d'être connecté
  * pour que ses données soient à jour.
+ *
+ * **La relecture est bloquante, et c'est délibéré.** La tâche planifiée doit
+ * pouvoir dire ce qu'elle a fait : une relecture lancée en arrière-plan et
+ * un acquittement immédiat donnaient un « succès » à chaque fois, même
+ * lorsque rien n'avait été relu — c'est ce qui rendait l'automatisation
+ * silencieusement inerte.
+ *
+ * @param catalogue Relire aussi le catalogue (relecture planifiée).
  */
 export async function autoSyncAllShops(params: {
   ownerUserId: string;
   shopId: string;
   now?: Date;
-}): Promise<{ started: boolean; reason?: string }> {
+  catalogue?: boolean;
+}): Promise<{ started: boolean; reason?: string; result?: RelectureResult }> {
   const state = await readAutoSyncState(params.shopId, params.now ?? new Date());
   if (!state) return { started: false, reason: "Boutique introuvable." };
   if (state.syncInProgress) {
+    // Une synchronisation est déjà en cours : les données **sont** en cours
+    // de rafraîchissement. Ce n'est pas une panne, mais ce n'est pas non
+    // plus une relecture de la part de la tâche.
     return { started: false, reason: "Synchronisation déjà en cours." };
   }
-  if (!state.stale) return { started: false, reason: "Données à jour." };
 
-  void (async () => {
-    try {
-      await syncShopOrders({
-        userId: params.ownerUserId,
-        shopId: params.shopId,
-        days: AUTO_SYNC_WINDOW_DAYS,
-        followUpdates: true,
-      });
-    } catch (error) {
-      console.error("[auto-sync] relecture planifiée impossible", params.shopId, error);
+  const result = await relireBoutique(params.ownerUserId, params.shopId, {
+    catalogue: params.catalogue,
+  });
+  return { started: true, result };
+}
+
+/**
+ * Résultat d'une étape de relecture.
+ *
+ * `skipped` : l'étape n'a pas été tentée (elle ne s'applique pas ou une
+ * étape précédente a échoué).
+ */
+export type RelectureStep = {
+  ok: boolean;
+  reason?: string;
+  skipped?: boolean;
+};
+
+/** Résultat complet d'une relecture de boutique. */
+export type RelectureResult = {
+  /** La relecture a-t-elle abouti ? */
+  ok: boolean;
+  commandes: RelectureStep;
+  releves: RelectureStep;
+  catalogue: RelectureStep;
+};
+
+/**
+ * Relecture complète d'une boutique : commandes **puis** relevés.
+ *
+ * **Pourquoi les relevés sont compris.** Un relevé de versement est un
+ * document financier : il apparaît chez Jumia *après* la commande (le
+ * versement suit la livraison). Ne relire que les commandes laissait donc
+ * la copie financière définitivement en retard — le contrôle de cohérence
+ * constatait alors « relevé absent de la base » et « statut de paiement
+ * divergent » alors que la donnée existait bel et bien chez Jumia. C'était
+ * une **fausse alerte** quotidienne pour le vendeur.
+ *
+ * Les relevés sont donc relus après les commandes, et **dans le même
+ * passage** : c'est ce qui garantit que la copie locale et la source
+ * Jumia restent alignées.
+ *
+ * L'ordre est imposé par le verrou commun (`shops.sync_in_progress`) :
+ * les deux lectures ne peuvent pas se chevaucher.
+ *
+ * **Chaque étape est propagée explicitement.** `syncShopOrders` signale
+ * certains échecs **en renvoyant** `{ ok: false, reason }` au lieu de lever
+ * une exception ; `syncShopPayments` fait de même. Une relecture qui n'a
+ * relu qu'une partie de la boutique est donc **explicitement** en échec :
+ * c'est le faux vert qui a laissé des données financières périmées en
+ * production.
+ *
+ * @param options.catalogue Relire aussi le catalogue. Réservé à la
+ *   relecture **planifiée** : le rafraîchissement à l'écran n'a pas besoin
+ *   de recharger le catalogue à chaque passage.
+ */
+export async function relireBoutique(
+  ownerUserId: string,
+  shopId: string,
+  options?: { catalogue?: boolean },
+): Promise<RelectureResult> {
+  // --- Commandes ---
+  //
+  // `syncShopOrders` signale certains échecs **en renvoyant** `{ ok: false,
+  // reason }` au lieu de lever une exception (boutique introuvable, boutique
+  // non rattachée, verrou déjà pris, compte vendeur absent, période
+  // invalide). Sans contrôle explicite de ce résultat, une relecture de
+  // commandes **échouée** serait présentée comme réussie : c'est exactement
+  // le faux vert qui a laissé des données financières périmées en production.
+  let commandes: RelectureStep = { ok: false, reason: "Relecture non exécutée." };
+  try {
+    const resultat = await syncShopOrders({
+      userId: ownerUserId,
+      shopId,
+      days: AUTO_SYNC_WINDOW_DAYS,
+      followUpdates: true,
+    });
+    commandes =
+      resultat.ok === true
+        ? { ok: true }
+        : { ok: false, reason: resultat.reason ?? "Relecture des commandes impossible." };
+    if (!commandes.ok) {
+      console.error("[auto-sync] relecture des commandes impossible", shopId, commandes.reason);
     }
-  })();
+  } catch (error) {
+    commandes = {
+      ok: false,
+      reason: error instanceof Error ? error.message : "Erreur inconnue",
+    };
+    console.error("[auto-sync] relecture des commandes impossible", shopId, error);
+  }
 
-  return { started: true };
+  // Les deux lectures suivantes partagent le verrou et le compte vendeur :
+  // si les commandes ont échoué, les relancer n'aurait aucun sens.
+  if (!commandes.ok) {
+    const raison = commandes.reason ?? "Relecture des commandes impossible.";
+    return {
+      ok: false,
+      commandes,
+      releves: { ok: false, reason: raison, skipped: true },
+      catalogue: { ok: false, reason: raison, skipped: true },
+    };
+  }
+
+  // --- Relevés ---
+  let releves: RelectureStep = { ok: false, reason: "Relecture non exécutée." };
+  try {
+    // La lecture des relevés est réservée au **propriétaire** de la
+    // boutique. La relecture automatique peut être déclenchée par un autre
+    // utilisateur (un gestionnaire, par exemple) : on relit donc au nom du
+    // propriétaire réel, jamais au nom de celui qui a déclenché.
+    const [shop] = await getDb()
+      .select({ ownerUserId: schema.shops.ownerUserId })
+      .from(schema.shops)
+      .where(eq(schema.shops.id, shopId))
+      .limit(1);
+    if (!shop) {
+      releves = { ok: false, reason: "Boutique introuvable." };
+    } else {
+      const resultat = await syncShopPayments({ userId: shop.ownerUserId, shopId });
+      releves =
+        resultat.ok === true
+          ? { ok: true }
+          : { ok: false, reason: resultat.reason ?? "Relecture des relevés impossible." };
+      if (!releves.ok) {
+        console.error("[auto-sync] relecture des relevés impossible", shopId, releves.reason);
+      }
+    }
+  } catch (error) {
+    releves = {
+      ok: false,
+      reason: error instanceof Error ? error.message : "Erreur inconnue",
+    };
+    console.error("[auto-sync] relecture des relevés impossible", shopId, error);
+  }
+
+  // --- Catalogue (relecture planifiée uniquement) ---
+  let catalogue: RelectureStep = { ok: true, skipped: true };
+  if (options?.catalogue) {
+    try {
+      const resultat = await syncShopCatalog({
+        userId: ownerUserId,
+        shopId,
+        kind: "products",
+      });
+      catalogue =
+        resultat.ok === true
+          ? { ok: true }
+          : { ok: false, reason: resultat.reason ?? "Relecture du catalogue impossible." };
+      if (!catalogue.ok) {
+        console.error("[auto-sync] relecture du catalogue impossible", shopId, catalogue.reason);
+      }
+    } catch (error) {
+      catalogue = {
+        ok: false,
+        reason: error instanceof Error ? error.message : "Erreur inconnue",
+      };
+      console.error("[auto-sync] relecture du catalogue impossible", shopId, error);
+    }
+  }
+
+  // Le catalogue est **accessoire** : son échec ne rend pas fausse une
+  // relecture financière réussie. Il est en revanche reported.
+  return {
+    ok: commandes.ok && releves.ok,
+    commandes,
+    releves,
+    catalogue,
+  };
+}
+
+/**
+ * Toutes les boutiques rattachées à un compte vendeur Jumia.
+ *
+ * La relecture **planifiée** passe par toutes : la couverture de la copie
+ * locale (cf. `src/lib/sync-coverage.ts`) doit être rafraîchie pour que le
+ * contrôle de cohérence puisse qualifier une absence de façon juste.
+ */
+export async function listAttachedShops(): Promise<
+  { id: string; ownerUserId: string; name: string; stale: boolean }[]
+> {
+  const rows = await getDb()
+    .select({
+      id: schema.shops.id,
+      name: schema.shops.name,
+      ownerUserId: schema.shops.ownerUserId,
+      lastSyncAt: schema.shops.lastSyncAt,
+      syncInProgress: schema.shops.syncInProgress,
+      remoteShopId: schema.shops.remoteShopId,
+      jumiaAccountId: schema.shops.jumiaAccountId,
+    })
+    .from(schema.shops);
+
+  const now = new Date();
+  return rows
+    .filter((row) => Boolean(row.remoteShopId) && Boolean(row.jumiaAccountId))
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      ownerUserId: row.ownerUserId,
+      stale: isStale(row.lastSyncAt ? new Date(row.lastSyncAt) : null, now),
+    }));
 }
 
 /** Boutique rattachée à un compte vendeur et dont les données sont périmées ? */

@@ -1,11 +1,20 @@
-import { isNotNull } from "drizzle-orm";
-import { getDb, schema } from "@/db";
 import { audit } from "@/lib/audit";
-import { autoSyncAllShops, listStaleAttachedShops } from "@/lib/auto-sync";
+import { autoSyncAllShops, listAttachedShops } from "@/lib/auto-sync";
 import { fail, ok } from "@/lib/http";
+import { cronAuthConfigured, isAuthorizedCronRequest } from "@/lib/cron-auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+/**
+ * Budget de temps de la relecture planifiée.
+ *
+ * Une relecture prend une vingtaine de secondes par boutique. Au-delà du
+ * budget, on **arrête** et on rend compte : une requête qui expire chez
+ * l'hébergeur ne dit rien de ce qui s'est passé, alors qu'un rapport
+ * explicite (« délai dépassé ») est exploitable.
+ */
+const CRON_SYNC_BUDGET_MS = 60_000;
 
 /**
  * POST /api/cron/sync — relecture automatique des boutiques rattachées.
@@ -22,61 +31,122 @@ export const runtime = "nodejs";
  * données sont à jour **quand le vendeur arrive**, même après une longue
  * période d'inactivité.
  *
- * Protection : `Authorization: Bearer <CRON_SECRET>` (comparaison stricte).
- * Aucun secret n'est accepté par query string ni par cookie.
+ * ## La relecture est bloquante, et son résultat est le statut HTTP
+ *
+ * La route **attend** la fin des relectures et rend compte de chacune :
+ *
+ * - **200** — toutes les boutiques ont été relues avec succès (ou étaient
+ *   déjà en cours de synchronisation par un autre passage) ;
+ * - **409** — au moins une relecture a **échoué** : les données ne sont pas
+ *   à jour. La tâche planifiée échoue alors, ce qui rend l'échec visible ;
+ * - **503** — la lecture distant n'a pas pu être faite (Jumia injoignable,
+ *   jeton refusé) : rien n'a été contrôlé.
+ *
+ * Une réponse 200 « à l'aveugle » — un acquittement immédiat alors que les
+ * relectures se faisaient en arrière-plan — avait précisément produit des
+ * exécutions « réussies » sans qu'aucune donnée n'ait été relue.
+ *
+ * Protection : `Authorization: Bearer <jeton>`. Deux jetons sont acceptés —
+ * `CRON_SECRET` s'il est configuré des deux côtés, sinon un jeton **dérivé**
+ * de `DATABASE_URL` (que la tâche GitHub possède déjà) — et la comparaison
+ * est à temps constant. Aucun secret n'est accepté par query string ni par
+ * cookie.
  */
 export async function POST(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return fail(500, "CRON_SECRET n'est pas configuré.");
+  if (!cronAuthConfigured()) return fail(500, "Aucun jeton d'automatisation n'est configuré.");
+  if (!isAuthorizedCronRequest(request)) return fail(401, "Non autorisé.");
 
-  const provided = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (provided !== secret) return fail(401, "Non autorisé.");
+  const shops = await listAttachedShops();
+  const debut = Date.now();
 
-  const shops = await listStaleAttachedShops();
-
-  const results: { shop: string; started: boolean; reason?: string }[] = [];
+  const results: {
+    shop: string;
+    ok: boolean;
+    skipped?: boolean;
+    reason?: string;
+    commandes?: { ok: boolean; reason?: string };
+    releves?: { ok: boolean; reason?: string };
+    catalogue?: { ok: boolean; reason?: string; skipped?: boolean };
+  }[] = [];
 
   for (const shop of shops) {
+    if (Date.now() - debut > CRON_SYNC_BUDGET_MS) {
+      // Budget épuisé : on rend compte plutôt que de laisser la requête
+      // expirer chez l'hébergeur.
+      results.push({
+        shop: shop.name,
+        ok: false,
+        reason: `Délai dépassé (${Math.round(CRON_SYNC_BUDGET_MS / 1000)} s) : la relecture n'a pas été menée.`,
+      });
+      continue;
+    }
+
     const result = await autoSyncAllShops({
       ownerUserId: shop.ownerUserId,
       shopId: shop.id,
+      catalogue: true,
     });
+
+    if (!result.started) {
+      // « Synchronisation déjà en cours » n'est pas une panne : les données
+      // sont en train d'être rafraîchies par un autre passage.
+      results.push({
+        shop: shop.name,
+        ok: true,
+        skipped: true,
+        reason: result.reason,
+      });
+      continue;
+    }
+
+    const relecture = result.result;
     results.push({
       shop: shop.name,
-      started: result.started,
-      reason: result.reason,
+      ok: relecture?.ok === true,
+      reason: relecture?.ok === true ? undefined : relecture?.releves?.reason ?? relecture?.commandes?.reason,
+      commandes: relecture?.commandes,
+      releves: relecture?.releves,
+      catalogue: relecture?.catalogue,
     });
   }
 
-  // Les boutiques déjà à jour ne sont pas listées : elles n'ont rien demandé.
-  const inspection = await getDb()
-    .select({ id: schema.shops.id, name: schema.shops.name })
-    .from(schema.shops)
-    .where(isNotNull(schema.shops.jumiaAccountId));
+  const echecs = results.filter((result) => !result.ok);
 
   await audit({
     action: "admin.coherence_cron",
-    result: "success",
+    result: echecs.length > 0 ? "failure" : "success",
     entityType: "shop",
     metadata: { type: "sync", shops: results.length, results },
   });
 
-  return ok({
-    boutiquesLiees: inspection.length,
-    boutiquesPerimees: shops.length,
-    relances: results.filter((r) => r.started).length,
+  const payload = {
+    boutiquesLiees: shops.length,
+    relances: results.filter((r) => r.ok && !r.skipped).length,
+    ignorees: results.filter((r) => r.skipped).length,
+    echecs: echecs.length,
     results,
     at: new Date().toISOString(),
-  });
+  };
+
+  if (echecs.length > 0) {
+    // 409 : la requête est comprises et exécutée, mais son résultat métier
+    // est un échec. La tâche planifiée doit alors échouer.
+    return fail(
+      409,
+      `${echecs.length} boutique(s) n'ont pas pu être relues.`,
+      echecs.map((result) => `${result.shop} : ${result.reason ?? "raison inconnue"}`),
+      payload,
+    );
+  }
+
+  return ok(payload);
 }
 
 /** GET — vérification de disponibilité (sans effet de bord). */
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return fail(500, "CRON_SECRET n'est pas configuré.");
-  const provided = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (provided !== secret) return fail(401, "Non autorisé.");
+  if (!cronAuthConfigured()) return fail(500, "Aucun jeton d'automatisation n'est configuré.");
+  if (!isAuthorizedCronRequest(request)) return fail(401, "Non autorisé.");
 
-  const shops = await listStaleAttachedShops();
+  const shops = await listAttachedShops();
   return ok({ shops: shops.length, protected: true });
 }

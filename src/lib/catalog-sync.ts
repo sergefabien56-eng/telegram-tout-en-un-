@@ -5,6 +5,7 @@ import { fetchAllProductPages, fetchAllStockPages } from "@/lib/jumia/catalog";
 import { applyStocks, normalizeProductSet, upsertProductSets } from "@/lib/catalog";
 import { accountIdForShop } from "@/lib/jumia/accounts";
 import { belongsToShop, productShopId } from "@/lib/shop-guard";
+import { recordCoverage, readCoverage } from "@/lib/sync-coverage";
 
 export type CatalogSyncKind = "products" | "stocks" | "all";
 
@@ -146,6 +147,20 @@ export async function syncShopCatalog(params: {
     }
 
     await releaseLock();
+
+    // --- Couverture de la copie locale ---
+    //
+    // Le catalogue n'a pas de fenêtre temporelle : sa lecture est une liste
+    // complète. La copie n'est donc « complète » que si la lecture n'a pas
+    // été tronquée. C'est cette attestation qui permet de qualifier un
+    // écart de volumétrie au lieu de le soupçonner.
+    const coverage = recordCoverage(readCoverage(shop.syncCoverage), {
+      domain: "catalog",
+      status: truncated ? "partial" : "ok",
+      windowStart: new Date(),
+    });
+    await db.update(schema.shops).set({ syncCoverage: coverage }).where(eq(schema.shops.id, shop.id));
+
     await audit({
       action: params.kind === "stocks" ? "shop.stocks_synced" : "shop.products_synced",
       result: "success",

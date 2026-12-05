@@ -2100,3 +2100,156 @@ champ modifié — la reprise ne touche que `shop_id`.
 Le défaut de fond (condition d'exécution qui ne vérifiait pas la boutique
 cible) a été corrigé, et le scénario fautif est désormais couvert par un
 test qui échoue avant toute écriture.
+
+---
+
+# Automatisation quotidienne et contrôle de cohérence — livraison (05/12/2026)
+
+Ce lot ferme le mandat d'automatisation. Il ne se contente pas de **relire** :
+il s'agit de garantir que ce qui est annoncé au vendeur est **vrai**, et que
+ce qui n'est pas encore relu n'est jamais présenté comme une donnée manquante.
+
+## Le symptôme
+
+Le contrôle de cohérencelevait, chaque jour, des alertes financières sur des
+relevés qui existaient bel et bien chez Jumia. Deux causes distinctes, dont
+une seule était visible :
+
+1. la relecture automatique ne relisait **que les commandes** — les relevés de
+   versement, eux, restaient figés depuis la dernière synchronisation
+   manuelle ;
+2. la comparaison concluait « donnée absente chez Jumia » sans vérifier que la
+   copie locale était **à jour**. Une donnée simplement pas encore relue était
+   traitée comme une donnée manquante.
+
+## Ce qui a été fait
+
+### 1. La relecture relit les relevés, au bon titre
+
+`relireBoutique()` (`src/lib/auto-sync.ts`) enchaîne **commandes → relevés →
+catalogue**. Les relevés sont lus **au nom du propriétaire réel** de la
+boutique — jamais au nom du gestionnaire qui a déclenché la relecture — et sur
+**toutes** les pages (5 × 100 relevés). Une lecture tronquée est signalée
+comme telle : une copie partielle ne prouve rien.
+
+Le catalogue n'est relu que par la relecture **planifiée** : le rafraîchissement
+à l'écran n'a pas besoin de recharger le catalogue à chaque passage.
+
+### 2. Les échecs sont propagés explicitement
+
+`syncShopOrders` signale certains échecs en **renvoyant** `{ ok: false, reason }`
+au lieu de lever une exception ; `syncShopPayments` adopte désormais le même
+contrat et ne lève plus pour un échec métier. `relireBoutique()` contrôle les
+deux résultats et **interrompt** la relecture si les commandes ont échoué
+(elles partagent le verrou et le compte vendeur avec les relevés).
+
+Une relecture partielle est donc **explicitement** en échec. C'est le faux
+vert qui avait laissé des données financières périmées en production.
+
+### 3. Une copie périmée n'est plus qualifiée de donnée absente
+
+C'est le cœur de la correction. La colonne `shops.sync_coverage` (migration
+`0024_shop_sync_coverage`) atteste, pour chaque domaine — commandes, relevés,
+catalogue — la dernière relecture **complète** et la fenêtre qu'elle a
+couverte.
+
+> Une donnée lue chez Jumia mais absente de la base n'est une **absence
+> prouvée** que si la copie locale était complète au moment où la donnée a
+> été créée chez Jumia.
+
+- si elle l'était → `releve_manquant` / `commande_manquante`, sévérité
+  **critique**, le contrôle passe en `ecart` et la tâche planifiée échoue ;
+- sinon → `absence_non_qualifiable`, sévérité **information** : l'absence est
+  *possible*, elle n'est pas prouvée, et **aucune alerte** n'est envoyée.
+
+Une lecture **tronquée** ou en échec **n'avance pas** la couverture : la
+preuve reste impossible plutôt que fausse.
+
+Pour les commandes, la couverture porte les **deux** fenêtres de la relecture
+(création **et** mise à jour) : une commande plus ancienne que la fenêtre de
+création mais modifiée depuis la dernière relecture est elle aussi couverte.
+
+### 4. Les routes planifiées rendent leur verdict
+
+| Route                | 200                        | 409                        | 503                        |
+| -------------------- | -------------------------- | -------------------------- | -------------------------- |
+| `/api/cron/sync`     | toutes les relectures ont abouti | au moins une a échoué  | —                          |
+| `/api/cron/coherence`| toutes les boutiques sont cohérentes | un écart est **prouvé** | le contrôle n'a pas pu être fait |
+
+`/api/cron/sync` **attend** désormais la fin des relectures : il acquittait
+auparavant avant même qu'elles aient commencé, ce qui journalisait « succès »
+sans qu'aucune donnée n'ait été relue. Un budget de 60 s borne la route, pour
+qu'une lecture bloquée rende un rapport exploitable au lieu d'une expiration.
+
+Les tâches GitHub Actions s'arrêtent au premier jeton **accepté** : inutile
+d'en essayer un autre quand l'échec est métier (409, 503) et non
+d'authentification (401, 403).
+
+### 5. Faits d'API rectifiés
+
+Relevés sur l'API réelle, les deux comptes vendeur :
+
+| Fait constaté                                   | Correction                                       |
+| ----------------------------------------------- | ------------------------------------------------ |
+| `/payments/payout-statement` → **HTTP 404**      | le chemin réel est `/payout-statement` ; la documentation interne portait l'ancien préfixe |
+| le montant versé est **imbriqué** (`payout.amount`) | le type TypeScript le disait à plat : il mentait |
+| `createdBefore` est **ignoré**                   | seule `createdAfter` est honorée ; la fenêtre est donc posée explicitement (90 jours) |
+| sans `createdAfter`, l'API renvoie ~3 mois      | la fenêtre implicite dérive avec la date du jour : elle n'est plus laissée au hasard |
+
+### 6. Ce qui n'a pas changé
+
+- **Aucune suppression automatique.** Un excédent reste une information ; seul
+  le vendeur décide.
+- **La règle de propriété réelle.** Les relevés ne sont lus qu'au nom du
+  propriétaire de la boutique ; un relevé portant l'identifiant d'une autre
+  boutique n'est jamais enregistré sous celle-ci.
+- **Aucune publication, aucun brouillon** n'ont été créés pendant les
+  vérifications.
+
+## Preuve sur données réelles
+
+Les deux boutiques rattachées ont été relues puis contrôlées :
+
+| Boutique     | Commandes comparées | Relevés comparés | Montants divergents | Anomalies | Verdict    |
+| ------------ | ------------------- | ---------------- | ------------------- | --------- | ---------- |
+| MaxiShopsCI  | 179                 | 13               | 0                   | **0**     | `coherent` |
+| NKSF SHOP    | 109                 | 13               | 0                   | **0**     | `coherent` |
+
+Avant la correction, le même contrôle renvoyait 1 `releve_en_trop` et 32 / 17
+`commande_en_trop` — du bruit informationnel, et une base de comparaison
+fausse.
+
+Le cas de figure visé a été vérifié **explicitement** : un relevé a été
+retiré de la copie locale, puis le contrôle a été joué deux fois.
+
+| Couverture de la copie locale | Anomalie produite           | Sévérité   | Verdict    | Alerte |
+| ----------------------------- | --------------------------- | ---------- | ---------- | ------ |
+| **périmée** (relecture antérieure à la création) | `absence_non_qualifiable` | information | `coherent` | **aucune** |
+| **à jour** (relecture postérieure à la création)  | `releve_manquant`           | critique   | `ecart`    | oui    |
+
+L'état a été restauré par une relecture réelle : 28 relevés en base, 0
+anomalie.
+
+## Contrôles
+
+| Contrôle                         | Résultat                          |
+| -------------------------------- | --------------------------------- |
+| TypeScript                       | ✅ 0 erreur                       |
+| ESLint                           | ✅ 0 erreur                       |
+| Tests Vitest                     | ✅ **751 réussis** / 7 ignorés    |
+| Build `next build`               | ✅                                |
+| Migration `0024`                 | ✅ appliquée (colonne nullable)    |
+
+Les nouveaux tests couvrent la couverture de la copie locale, la pagination
+des relevés, la qualification des absences et les statuts HTTP des routes
+planifiées.
+
+## Points à surveiller après mise en production
+
+1. Le premier passage du cron de cohérence doit écrire un **instantané du
+   jour** (`coherence_snapshots`) : c'est la preuve que l'historique quotidien
+   repart.
+2. Le cron de relecture doit répondre **200** et non 409 : un 409 signifierait
+   qu'une boutique n'a pas pu être relue.
+3. La colonne `shops.sync_coverage` doit se remplir : une boutique dont la
+   couverture reste vide n'a jamais été relue depuis le déploiement.

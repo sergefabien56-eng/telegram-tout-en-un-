@@ -8,6 +8,7 @@ import { accountIdForShop } from "@/lib/jumia/accounts";
 import { belongsToShop, orderShopIds } from "@/lib/shop-guard";
 import { MAX_SYNC_WINDOW_DAYS, ORDERS_MAX_PAGES, ORDERS_PAGE_SIZE } from "@/lib/order-sync-policy";
 import { reconcileOrderAlerts } from "@/lib/order-alerts";
+import { recordCoverage, readCoverage } from "@/lib/sync-coverage";
 
 export type SyncResult = {
   ok: boolean;
@@ -229,12 +230,40 @@ export async function syncShopOrders(params: {
     // une réussite : la boutique est marquée « partial » pour que l'interface
     // ne présente jamais une lecture incomplète comme un succès.
     const partial = truncated;
+
+    // --- Couverture de la copie locale ---
+    //
+    // La copie n'est complète que si la lecture n'a pas été tronquée. Une
+    // lecture partielle n'avance donc **pas** la couverture : la preuve
+    // d'une absence reste impossible plutôt que fausse.
+    const coverage = recordCoverage(readCoverage(shop.syncCoverage), {
+      domain: "orders",
+      status: partial ? "partial" : "ok",
+      windowStart: debut,
+      // La relecture des commandes se fait en **deux** requêtes : la
+      // création, puis la mise à jour. Les commandes modifiées depuis la
+      // dernière synchronisation sont donc elles aussi couvertes — même si
+      // elles ont été créées bien avant la fenêtre de création.
+      updateWindow:
+        followUpdates && updateAfter
+          ? {
+              from: new Date(updateAfter),
+              // `updatedBefore` est une **date** : la lecture ne va pas au-delà
+              // du début de la journée en cours.
+              to: new Date(
+                Date.UTC(fin.getUTCFullYear(), fin.getUTCMonth(), fin.getUTCDate()),
+              ),
+            }
+          : null,
+    });
+
     await db
       .update(schema.shops)
       .set({
         lastSyncAt: new Date(),
         lastSyncStatus: partial ? "partial" : "ok",
         syncInProgress: false,
+        syncCoverage: coverage,
         updatedAt: new Date(),
       })
       .where(eq(schema.shops.id, params.shopId));
@@ -294,13 +323,24 @@ export async function syncShopOrders(params: {
       window: { from: isoDate(debut), to: isoDate(fin) },
     };
   } catch (error) {
-    await db
-      .update(schema.shops)
-      .set({ lastSyncStatus: "error", updatedAt: new Date() })
-      .where(eq(schema.shops.id, params.shopId));
-    await releaseLock();
-
     const message = error instanceof Error ? error.message : "Erreur inconnue";
+
+    // La tentative échouée est tracée : elle n'avance **pas** la couverture,
+    // elle signale seulement la panne.
+    try {
+      const coverage = recordCoverage(readCoverage(shop.syncCoverage), {
+        domain: "orders",
+        status: "error",
+        reason: message,
+      });
+      await db
+        .update(schema.shops)
+        .set({ lastSyncStatus: "error", syncCoverage: coverage, updatedAt: new Date() })
+        .where(eq(schema.shops.id, params.shopId));
+    } catch {
+      // La trace est un confort : elle ne doit jamais masquer l'erreur.
+    }
+    await releaseLock();
     await audit({
       action: "shop.orders_synced",
       result: "failure",

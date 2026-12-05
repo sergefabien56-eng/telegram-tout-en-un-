@@ -222,6 +222,21 @@ export const shops = pgTable(
     connectedAt: timestamp("connected_at", { withTimezone: true }),
     lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
     lastSyncStatus: text("last_sync_status"),
+    /**
+     * COUVERTURE DE LA COPIE LOCALE — jusqu'à quand la copie est-elle
+     * complète ?
+     *
+     * Une donnée lue chez Jumia mais absente de la base n'est une **absence
+     * prouvée** que si la copie locale était, à ce moment-là, complète sur
+     * la période concernée. Sans cette trace, une copie périmée faisait
+     * qualifier de « donnée absente chez Jumia » une donnée simplement
+     * jamais relue : c'était la source des fausses alertes financières.
+     *
+     * Structure (voir `src/lib/sync-coverage.ts`) :
+     * `{ orders: { complete: { at, windowStart }, lastAttempt: { at, status } },
+     *    statements: { … } }`.
+     */
+    syncCoverage: jsonb("sync_coverage"),
     settings: jsonb("settings"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

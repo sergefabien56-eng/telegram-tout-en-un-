@@ -5,8 +5,18 @@ export function ok<T>(data: T, init?: ResponseInit) {
   return NextResponse.json({ ok: true, data }, init);
 }
 
-export function fail(status: number, message: string, details?: string[]) {
-  return NextResponse.json({ ok: false, error: message, details }, { status });
+/**
+ * Échec HTTP.
+ *
+ * `data` permet de rendre compte du résultat métier quand l'échec n'est pas
+ * une simple erreur technique (une relecture planifiée qui n'a pas abouti
+ * doit **dire** ce qui a échoué, pas seulement « échec »).
+ */
+export function fail(status: number, message: string, details?: string[], data?: unknown) {
+  return NextResponse.json(
+    { ok: false, error: message, details, ...(data !== undefined ? { data } : {}) },
+    { status },
+  );
 }
 
 /** Extrait l'adresse IP depuis les en-têtes de la requête. */

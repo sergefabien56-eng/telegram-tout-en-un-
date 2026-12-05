@@ -26,7 +26,7 @@ Jumia expose **deux** API distinctes. Il faut choisir (ou combiner) selon le pay
 - Endpoints clés : [2]
   - **GPM (catalogue)** : `GET /catalog/products` (paginé « next token »), `GET /catalog/stock` (paginé), `POST /feeds/products/stock` (maj stock), maj prix/statut, `GET /catalog/brands|categories|attributes`, `GET /consignment-stock`.
   - **GOP (commandes)** : `GET /orders` (pagine, multi-pays), `GET /orders/items`, `PUT /orders` (annulation), `POST /orders/pack`, `POST /orders/ready-to-ship`, `GET /shipment-providers`.
-  - **Paiements** : `GET /payments/payout-statement`.
+  - **Paiements** : `GET /payout-statement` (le préfixe `/payments` renvoie **HTTP 404** sur l'API réelle — vérifié le 22/11/2026).
 - **Limites de débit** (officielles) : **200 requêtes/minute** et **4 requêtes/seconde**, appliquées au niveau _mastershop_. [2]
 - Versionnage : doc v2.0 (2026-08-11) — corrections de forme, **pas de changement de comportement**. [2]
 
@@ -131,7 +131,7 @@ Module : `src/lib/jumia/order-items.ts` (client) ·
 
 | Besoin               | Endpoint                                           | Notes                                                          |
 | -------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
-| Relevé de paiement   | `GET /payments/payout-statement`                   | source des `finance_transactions`                              |
+| Relevé de paiement   | `GET /payout-statement`                           | source des `finance_transactions`                              |
 | Statistiques vendeur | `GetStatistics`, `GetPayoutStatus` (Seller Center) | délais de paiement à connaître (payout mensuel, délai annoncé) |
 
 ---
@@ -157,7 +157,7 @@ en arrière-plan, juste après la réponse HTTP :
 
 1. catalogue + stocks (`/catalog/products`, `/catalog/stock`) ;
 2. commandes sur 90 jours (`/orders`, 5 pages × 200) ;
-3. relevés de versement (`/payout-statement`, fenêtre Jumia par défaut).
+3. relevés de versement (`/payout-statement`, 90 jours, 5 pages × 100).
 
 Chaque étape est **isolée** : l'échec d'une étape n'annule pas les autres, le
 détail est journalisé (`jobs`, `audit_logs`). Le vendeur n'a donc jamais à
@@ -283,6 +283,43 @@ route elle-même refuse une période invalide et une permission absente.
 
 **Aucun jeton Jumia** (access token, refresh token, mot de passe) n'apparaît dans l'interface,
 dans les logs ni dans les exports : les identifiants restent côté serveur, dans le coffre chiffré.
+
+---
+
+## 5 ter. Les relevés de versement — le contrat réel
+
+Relevé sur l'API réelle (`https://vendor-api.jumia.com`, 22/11/2026, les deux
+comptes vendeur) :
+
+| Fait                                        | Conséquence                                                   |
+| ------------------------------------------- | ------------------------------------------------------------- |
+| Le chemin est `/payout-statement`           | `/payments/payout-statement` répond **HTTP 404**              |
+| Seul `createdAfter` est honoré              | `createdBefore` est **ignoré** : la fenêtre est ouverte vers l'avenir |
+| Sans `createdAfter`, l'API renvoie ~3 mois  | la fenêtre implicite **dérive avec la date du jour** : on pose donc toujours la borne |
+| Le montant versé est **imbriqué**           | `"payout": { "amount": …, "currency": … }` — et non un montant plat |
+| La réponse porte `page.totalOfPages`        | la pagination s'arrête sur la dernière page, sans lecture inutile |
+
+Module : `src/lib/jumia/payments.ts` · Normalisation : `src/lib/payments.ts`
+(`normalizePayoutStatement`) · Politique de fenêtre :
+`src/lib/statement-sync-policy.ts` (`STATEMENTS_WINDOW_DAYS = 90`).
+
+La lecture est **paginée systématiquement** (5 × 100) : un relevé de versement
+est un document financier, et une copie partielle comparerait une liste
+tronquée avec la source — d'où des « relevés absents » purement artificiels.
+
+### La copie locale doit être attestée complète
+
+Un relevé renvoyé par Jumia mais absent de la base n'est une **absence
+prouvée** que si la copie locale était complète au moment où le relevé a été
+créé chez Jumia. Sans cette attestation, la conclusion « donnée absente chez
+Jumia » est **fausse** : c'est ce qui produisait l'alerte financière
+quotidienne sur des relevés qui existaient bel et bien chez Jumia.
+
+L'attestation est portée par `shops.sync_coverage` (`src/lib/sync-coverage.ts`) :
+pour chaque domaine (commandes, relevés, catalogue), la dernière relecture
+**complète** et la fenêtre qu'elle a couverte. Une lecture **tronquée** ou en
+échec **n'avance pas** la couverture : la preuve reste impossible plutôt que
+fausse.
 
 ---
 

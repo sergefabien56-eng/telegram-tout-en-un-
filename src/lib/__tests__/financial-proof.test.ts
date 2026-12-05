@@ -57,6 +57,37 @@ function localStatement(overrides: Partial<LocalStatementRow> = {}): LocalStatem
   };
 }
 
+/**
+ * Couverture de la copie locale : la dernière relecture **complète** a porté
+ * sur la période du 1er septembre au 25 novembre 2026. Le relevé `ST-1` a été
+ * créé le 20 novembre 2026 : la copie locale était donc complète à ce
+ * moment-là, et son absence est **prouvée**.
+ */
+const COUVERTURE_COMPLETE = {
+  statements: {
+    complete: {
+      at: "2026-11-25T00:00:00.000Z",
+      windowStart: "2026-09-01T00:00:00.000Z",
+    },
+    lastAttempt: { at: "2026-11-25T00:00:00.000Z", status: "ok" as const },
+  },
+};
+
+/**
+ * Couverture **antérieure** à la création du relevé : la copie locale
+ * n'était pas complète le 20 novembre 2026. L'absence ne peut donc pas être
+ * qualifiée.
+ */
+const COUVERTURE_ANCIENNE = {
+  statements: {
+    complete: {
+      at: "2026-11-19T00:00:00.000Z",
+      windowStart: "2026-09-01T00:00:00.000Z",
+    },
+    lastAttempt: { at: "2026-11-19T00:00:00.000Z", status: "ok" as const },
+  },
+};
+
 describe("preuve de cohérence financière", () => {
   it("valide un relevé identique des deux côtés", () => {
     const { proof, anomalies } = compareFinancials({
@@ -91,17 +122,49 @@ describe("preuve de cohérence financière", () => {
     expect(proof.local.revenue).not.toBe(proof.remote.revenue);
   });
 
-  it("détecte un relevé présent chez Jumia mais absent de la base", () => {
+  it("qualifie l'absence quand la copie locale était complète à la création", () => {
+    const { proof, anomalies } = compareFinancials({
+      shopId: SHOP_ID,
+      localRows: [],
+      remoteStatements: [remoteStatement()],
+      coverage: COUVERTURE_COMPLETE,
+    });
+    expect(proof.missing).toBe(1);
+    expect(proof.unqualified).toBe(0);
+    expect(proof.compared).toBe(0);
+    const anomaly = anomalies.find((a) => a.code === "releve_manquant");
+    expect(anomaly?.severity).toBe("critique");
+    expect(anomaly?.evidence).toContain("ST-1");
+  });
+
+  it("ne qualifie pas l'absence quand la copie locale n'était pas complète", () => {
+    // C'est la **fausse alerte** que la correction élimine : un relevé créé
+    // après la dernière relecture n'est pas une donnée manquante chez
+    // Jumia, c'est une donnée pas encore relue.
+    const { proof, anomalies } = compareFinancials({
+      shopId: SHOP_ID,
+      localRows: [],
+      remoteStatements: [remoteStatement()],
+      coverage: COUVERTURE_ANCIENNE,
+    });
+    expect(proof.missing).toBe(1);
+    expect(proof.unqualified).toBe(1);
+    expect(anomalies.find((a) => a.code === "releve_manquant")).toBeUndefined();
+    const anomaly = anomalies.find((a) => a.code === "absence_non_qualifiable");
+    expect(anomaly?.severity).toBe("information");
+    expect(anomaly?.evidence).toContain("ST-1");
+  });
+
+  it("ne qualifie aucune absence sans couverture de la copie locale", () => {
     const { proof, anomalies } = compareFinancials({
       shopId: SHOP_ID,
       localRows: [],
       remoteStatements: [remoteStatement()],
     });
     expect(proof.missing).toBe(1);
-    expect(proof.compared).toBe(0);
-    const anomaly = anomalies.find((a) => a.code === "releve_manquant");
-    expect(anomaly?.severity).toBe("critique");
-    expect(anomaly?.evidence).toContain("ST-1");
+    expect(proof.unqualified).toBe(1);
+    expect(anomalies.find((a) => a.code === "releve_manquant")).toBeUndefined();
+    expect(anomalies.find((a) => a.code === "absence_non_qualifiable")).toBeDefined();
   });
 
   it("signale un relevé enregistré mais absent de la lecture Jumia", () => {

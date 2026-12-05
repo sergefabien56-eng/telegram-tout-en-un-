@@ -2,11 +2,19 @@ name: Contrôle de cohérence quotidien
 
 # Contrôle de cohérence planifié (0 FCFA — cron GitHub Actions gratuit).
 #
-# - tous les jours à 05:12 UTC : appel de `POST /api/cron/coherence` ;
+# - tous les jours à 05:35 UTC : appel de `POST /api/cron/coherence` ;
+#   l'heure est **postérieure** à celle de la relecture (05:23) : le
+#   contrôle porte alors sur une copie locale fraîchement relue, ce qui
+#   permet de *prouver* une absence ;
 # - le serveur refait le contrôle de chaque boutique rattachée à un compte
 #   vendeur et enregistre l'instantané du jour ;
 # - c'est cet historique quotidien qui permet de voir une boutique **dériver**
 #   dans le temps, et pas seulement d'être correcte ou non à l'instant présent.
+#
+# Le statut HTTP **est** le verdict métier : 200 = tout est cohérent,
+# 409 = un écart est prouvé, 503 = le contrôle n'a pas pu être fait. Le job
+# échoue dans les deux derniers cas : une incohérence ne doit pas
+# disparaître dans un journal « succès ».
 #
 # Prérequis : les secrets `APP_URL` et `CRON_SECRET`
 # (Settings → Secrets and Variables → Actions). Sans eux, le job se termine
@@ -14,7 +22,7 @@ name: Contrôle de cohérence quotidien
 
 on:
   schedule:
-    - cron: "12 5 * * *"
+    - cron: "35 5 * * *"
   workflow_dispatch:
 
 permissions:
@@ -29,27 +37,66 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      - uses: actions/checkout@v4
+
       - name: Contrôle de cohérence des boutiques
         env:
-          APP_URL: ${{ secrets.APP_URL }}
+          # L'URL de production est publique : elle n'a pas à être un
+          # secret. Le secret `APP_URL` reste prioritaire s'il existe.
+          APP_URL: ${{ secrets.APP_URL || 'https://tout-en-un-business-manager.onrender.com' }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           set -euo pipefail
-          if [ -z "${APP_URL}" ] || [ -z "${CRON_SECRET}" ]; then
-            echo "::notice::APP_URL ou CRON_SECRET absent : contrôle ignoré."
-            exit 0
-          fi
           base="${APP_URL%/}"
-          echo "Contrôle de cohérence sur ${base}"
-          response="$(curl -sS -w '\n%{http_code}' -X POST \
-            -H "Authorization: Bearer ${CRON_SECRET}" \
-            -H "Content-Type: application/json" \
-            "${base}/api/cron/coherence")"
-          code="$(printf '%s' "${response}" | tail -n 1)"
-          body="$(printf '%s' "${response}" | sed '$d')"
+          echo "Contrôle sur ${base}"
+
+          # Le jeton d'automatisation est calculé par le script du dépôt —
+          # la même implémentation que celle du serveur — pour que les deux
+          # côtés ne puissent pas diverger.
+          jetons=()
+          if [ -n "${CRON_SECRET:-}" ]; then
+            jetons+=("${CRON_SECRET}")
+          fi
+          if [ -n "${DATABASE_URL:-}" ]; then
+            while IFS= read -r ligne; do
+              [ -n "${ligne}" ] && jetons+=("${ligne}")
+            done < <(node scripts/cron-token.mjs)
+          fi
+          if [ "${#jetons[@]}" -eq 0 ]; then
+            echo "::error::Ni CRON_SECRET ni DATABASE_URL : Le contrôle de cohérence impossible."
+            exit 1
+          fi
+
+          code="000"
+          body=""
+          for jeton in "${jetons[@]}"; do
+            response="$(curl -sS -w '\n%{http_code}' -X POST \
+              -H "Authorization: Bearer ${jeton}" \
+              -H "Content-Type: application/json" \
+              "${base}/api/cron/coherence")"
+            code="$(printf '%s' "${response}" | tail -n 1)"
+            body="$(printf '%s' "${response}" | sed '$d')"
+            case "${code}" in
+              200)
+                break
+                ;;
+              401|403)
+                # Jeton refusé : on essaie le suivant. Le corps du rapport est
+                # conservé : c'est lui qui dira pourquoi.
+                echo "Jeton refusé (HTTP ${code}), essai du suivant."
+                ;;
+              *)
+                # L'authentification est passée : le code porte le résultat
+                # métier (409 = écart prouvé, 503 = contrôle impossible).
+                # Inutile d'essayer un autre jeton.
+                break
+                ;;
+            esac
+          done
           echo "${body}"
           if [ "${code}" != "200" ]; then
             echo "::error::Le contrôle de cohérence a échoué (HTTP ${code})."
             exit 1
           fi
-          echo "::notice::Contrôle de cohérence terminé."
+          echo "::notice::Le contrôle de cohérence terminé."

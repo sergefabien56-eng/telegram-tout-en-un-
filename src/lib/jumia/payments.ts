@@ -1,5 +1,17 @@
 import { jumiaGet } from "./request";
 
+/**
+ * Montant du versement.
+ *
+ * **La forme est imbriquée** : l'API renvoie `"payout": { "amount": …,
+ * "currency": … }` et non un montant plat. C'est vérifié sur l'API réelle
+ * (22/11/2026) ; `normalizePayoutStatement` lit cette forme.
+ */
+export type PayoutAmount = {
+  amount?: number;
+  currency?: string;
+};
+
 export type PayoutStatement = {
   statementNumber?: string;
   shopSid?: string;
@@ -17,8 +29,8 @@ export type PayoutStatement = {
   subtotal2?: number;
   closingBalance?: number;
   guaranteeDeposit?: number;
-  payoutAmount?: number;
-  payoutCurrency?: string;
+  /** Montant effectivement versé — **imbriqué**. */
+  payout?: PayoutAmount;
   paid?: boolean;
   paymentReference?: string | null;
   subsidy?: number;
@@ -27,7 +39,17 @@ export type PayoutStatement = {
 
 type PageInfo = { current?: number; totalOfPages?: number };
 
-/** `GET /payout-statement` — relevés et versements de Jumia. */
+/**
+ * `GET /payout-statement` — relevés et versements de Jumia.
+ *
+ * **Le chemin est `/payout-statement`** : `/payments/payout-statement`
+ * renvoie HTTP 404 sur l'API réelle (vérifié le 22/11/2026). La
+ * documentation interne `docs/jumia-integration.md` portait l'ancien
+ * préfixe : il a été corrigé.
+ *
+ * Seul `createdAfter` est honoré comme filtre temporel ; `createdBefore`
+ * est ignoré par l'API.
+ */
 export async function fetchPayoutStatements(params: {
   createdAfter?: string;
   page?: number;

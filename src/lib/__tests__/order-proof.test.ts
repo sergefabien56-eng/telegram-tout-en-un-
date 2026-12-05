@@ -95,16 +95,49 @@ describe("preuve de cohérence des commandes", () => {
     expect(anomalies.some((a) => a.evidence.includes("USD"))).toBe(true);
   });
 
-  it("détecte une commande présente chez Jumia mais absente de la base", () => {
+  it("qualifie l'absence quand la copie locale était complète à la création", () => {
     const { proof, anomalies } = compareOrders({
       shopId: SHOP_ID,
       localRows: [],
       remoteOrders: [remoteOrder()],
+      coverage: {
+        orders: {
+          complete: {
+            at: "2026-11-25T00:00:00.000Z",
+            windowStart: "2026-09-01T00:00:00.000Z",
+          },
+          lastAttempt: { at: "2026-11-25T00:00:00.000Z", status: "ok" as const },
+        },
+      },
     });
     expect(proof.missing).toBe(1);
+    expect(proof.unqualified).toBe(0);
     expect(proof.compared).toBe(0);
     const anomaly = anomalies.find((a) => a.code === "commande_manquante");
     expect(anomaly?.severity).toBe("critique");
+    expect(anomaly?.evidence).toContain("338997922");
+  });
+
+  it("ne qualifie pas l'absence quand la copie locale n'était pas complète", () => {
+    const { proof, anomalies } = compareOrders({
+      shopId: SHOP_ID,
+      localRows: [],
+      remoteOrders: [remoteOrder()],
+      coverage: {
+        orders: {
+          complete: {
+            at: "2026-11-19T00:00:00.000Z",
+            windowStart: "2026-09-01T00:00:00.000Z",
+          },
+          lastAttempt: { at: "2026-11-19T00:00:00.000Z", status: "ok" as const },
+        },
+      },
+    });
+    expect(proof.missing).toBe(1);
+    expect(proof.unqualified).toBe(1);
+    expect(anomalies.find((a) => a.code === "commande_manquante")).toBeUndefined();
+    const anomaly = anomalies.find((a) => a.code === "absence_non_qualifiable");
+    expect(anomaly?.severity).toBe("information");
     expect(anomaly?.evidence).toContain("338997922");
   });
 

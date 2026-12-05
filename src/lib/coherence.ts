@@ -8,6 +8,15 @@ import { normalizePayoutStatement } from "@/lib/payments";
 import { normalizeOrder } from "@/lib/orders";
 import { orderShopIds, productShopId, statementShopSid } from "@/lib/shop-guard";
 import { formatMoney } from "@/lib/money";
+import {
+  coversInstant,
+  hasCompleteCoverage,
+  lastAttemptFailed,
+  readCoverage,
+  type CoverageDomain,
+  type SyncCoverage,
+} from "@/lib/sync-coverage";
+import { STATEMENTS_WINDOW_DAYS } from "@/lib/statement-sync-policy";
 
 /**
  * PREUVE DE COHÉRENCE : on compare ce que le Seller Center (Jumia) renvoie
@@ -40,7 +49,18 @@ export type CoherenceCheck = {
     statements: number;
     /** Commandes enregistrées dans la fenêtre de comparaison. */
     ordersInWindow: number;
+    /** Relevés enregistrés dans la fenêtre de comparaison. */
+    statementsInWindow: number;
     lastSyncAt: Date | null;
+    /**
+     * Couverture de la copie locale : jusqu'à quand est-elle **complète** ?
+     *
+     * C'est la pièce qui manquait pour qualifier une absence avec honnêteté :
+     * sans elle, toute donnée lue chez Jumia mais absente de la base était
+     * présentée comme une donnée manquante, alors que la copie pouvait
+     * simplement être en retard.
+     */
+    coverage: Record<CoverageDomain, CoverageSummary>;
   };
   remote: {
     products: number | null;
@@ -73,6 +93,24 @@ export type CoherenceCheck = {
 export type AnomalySeverity = "critique" | "avertissement" | "information";
 
 /**
+ * État de la couverture de la copie locale pour un domaine.
+ *
+ * - `complete` : la copie est complète sur `[windowStart, at]` ;
+ * - `failed` : la dernière tentative a échoué (la copie est peut-être
+ *   en retard).
+ */
+export type CoverageSummary = {
+  /** Dernière relecture **complète** réussie (null si jamais). */
+  at: Date | null;
+  /** Début de la fenêtre couverte par cette relecture. */
+  windowStart: Date | null;
+  /** La dernière tentative a-t-elle échoué ? */
+  failed: boolean;
+  /** Raison de l'échec, si elle est connue. */
+  reason: string | null;
+};
+
+/**
  * Comparaison financière relevé par relevé entre Jumia et la copie locale.
  */
 export type FinancialProof = {
@@ -80,6 +118,12 @@ export type FinancialProof = {
   compared: number;
   /** Relevés renvoyés par Jumia mais absents de la base. */
   missing: number;
+  /**
+   * Absences **non qualifiables** : la copie locale n'était pas complète
+   * quand le relevé a été créé chez Jumia. L'absence est possible, elle
+   * n'est pas prouvée.
+   */
+  unqualified: number;
   /** Relevés en base mais absents de la lecture Jumia. */
   extra: number;
   /** Relevés dont au moins un montant diverge. */
@@ -109,6 +153,11 @@ export type OrderProof = {
   compared: number;
   /** Commandes chez Jumia mais absentes de la base. */
   missing: number;
+  /**
+   * Absences **non qualifiables** : la copie locale n'était pas complète
+   * quand la commande a été créée chez Jumia.
+   */
+  unqualified: number;
   /** Commandes en base, hors de la fenêtre lue chez Jumia. */
   extra: number;
   /** Commandes dont au moins un montant diverge. */
@@ -146,6 +195,14 @@ export type CoherenceAnomaly = {
     | "commande_manquante"
     | "commande_non_synchronisee"
     | "commande_en_trop"
+    /**
+     * Absence **non qualifiable** : Jumia porte la donnée, la copie locale
+     * ne la porte pas — mais la copie locale n'était pas complète au
+     * moment où la donnée a été créée. L'absence est donc **possible**,
+     * pas prouvée : elle ne doit jamais être présentée comme une donnée
+     * manquante chez Jumia.
+     */
+    | "absence_non_qualifiable"
     // Dérives détectées par l'historique (cf. `coherence-history.ts`).
     | "derive_montant_recule"
     | "derive_volume_aplati"
@@ -165,6 +222,32 @@ const DAY_MS = 86_400_000;
 
 function isoDay(date: Date): string {
   return date.toISOString().slice(0, 10);
+}
+
+/** Couverture vide : aucune relecture complète n'a encore eu lieu. */
+function emptyCoverage(): Record<CoverageDomain, CoverageSummary> {
+  return {
+    orders: { at: null, windowStart: null, failed: false, reason: null },
+    statements: { at: null, windowStart: null, failed: false, reason: null },
+    catalog: { at: null, windowStart: null, failed: false, reason: null },
+  };
+}
+
+/** Résumé lisible de la couverture, pour le diagnostic et l'interface. */
+function summarizeCoverage(coverage: SyncCoverage): Record<CoverageDomain, CoverageSummary> {
+  const summary = emptyCoverage();
+  for (const domain of Object.keys(summary) as CoverageDomain[]) {
+    const entry = coverage[domain];
+    const complete = entry?.complete;
+    const attempt = lastAttemptFailed(coverage, domain);
+    summary[domain] = {
+      at: complete?.at ? new Date(complete.at) : null,
+      windowStart: complete?.windowStart ? new Date(complete.windowStart) : null,
+      failed: attempt.failed,
+      reason: attempt.reason ?? null,
+    };
+  }
+  return summary;
 }
 
 /**
@@ -187,6 +270,7 @@ export async function checkShopCoherence(params: {
       jumiaAccountId: schema.shops.jumiaAccountId,
       lastSyncAt: schema.shops.lastSyncAt,
       lastSyncStatus: schema.shops.lastSyncStatus,
+      syncCoverage: schema.shops.syncCoverage,
     })
     .from(schema.shops)
     .where(eq(schema.shops.id, params.shopId))
@@ -202,6 +286,15 @@ export async function checkShopCoherence(params: {
   );
   const window = { days, from: isoDay(from), to: isoDay(to) };
 
+  // Fenêtre des **relevés** : elle suit la politique de relecture
+  // (`STATEMENTS_WINDOW_DAYS`), indépendante de la fenêtre des commandes.
+  // Les deux lectures — locale et distante — doivent porter sur la même
+  // période, sinon la comparaison ne veut rien dire.
+  const statementsFrom = new Date(
+    Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate()) -
+      STATEMENTS_WINDOW_DAYS * DAY_MS,
+  );
+
   if (!shop) {
     return {
       shopId: params.shopId,
@@ -209,7 +302,16 @@ export async function checkShopCoherence(params: {
       accountId: null,
       remoteShopId: null,
       window,
-      local: { products: 0, variants: 0, orders: 0, statements: 0, ordersInWindow: 0, lastSyncAt: null },
+      local: {
+        products: 0,
+        variants: 0,
+        orders: 0,
+        statements: 0,
+        ordersInWindow: 0,
+        statementsInWindow: 0,
+        lastSyncAt: null,
+        coverage: emptyCoverage(),
+      },
       remote: null,
       deltas: { products: null, orders: null, statements: null },
       financials: null,
@@ -221,32 +323,50 @@ export async function checkShopCoherence(params: {
   }
 
   // --- Volumétrie locale ---
-  const [products, variants, orders, statements, ordersInWindow] = await Promise.all([
-    db
-      .select({ total: count() })
-      .from(schema.products)
-      .where(eq(schema.products.shopId, shop.id)),
-    db
-      .select({ total: count(schema.productVariants.id) })
-      .from(schema.productVariants)
-      .innerJoin(schema.products, eq(schema.productVariants.productId, schema.products.id))
-      .where(eq(schema.products.shopId, shop.id)),
-    db.select({ total: count() }).from(schema.orders).where(eq(schema.orders.shopId, shop.id)),
-    db
-      .select({ total: count() })
-      .from(schema.payoutStatements)
-      .where(eq(schema.payoutStatements.shopId, shop.id)),
-    db
-      .select({ total: count() })
-      .from(schema.orders)
-      .where(
-        and(
-          eq(schema.orders.shopId, shop.id),
-          gte(schema.orders.remoteCreatedAt, from),
-          lte(schema.orders.remoteCreatedAt, to),
+  //
+  // Les relevés sont comptés **dans la fenêtre de comparaison** : le
+  // contrôle distant ne lit, lui, que la fenêtre (l'API Jumia n'honore pas
+  // de borne haute). Compter tout l'historique rendrait la comparaison
+  // injuste — et pourrait masquer un relevé réellement manquant.
+  const [products, variants, orders, statements, ordersInWindow, statementsInWindow] =
+    await Promise.all([
+      db
+        .select({ total: count() })
+        .from(schema.products)
+        .where(eq(schema.products.shopId, shop.id)),
+      db
+        .select({ total: count(schema.productVariants.id) })
+        .from(schema.productVariants)
+        .innerJoin(schema.products, eq(schema.productVariants.productId, schema.products.id))
+        .where(eq(schema.products.shopId, shop.id)),
+      db.select({ total: count() }).from(schema.orders).where(eq(schema.orders.shopId, shop.id)),
+      db
+        .select({ total: count() })
+        .from(schema.payoutStatements)
+        .where(eq(schema.payoutStatements.shopId, shop.id)),
+      db
+        .select({ total: count() })
+        .from(schema.orders)
+        .where(
+          and(
+            eq(schema.orders.shopId, shop.id),
+            gte(schema.orders.remoteCreatedAt, from),
+            lte(schema.orders.remoteCreatedAt, to),
+          ),
         ),
-      ),
-  ]);
+      db
+        .select({ total: count() })
+        .from(schema.payoutStatements)
+        .where(
+          and(
+            eq(schema.payoutStatements.shopId, shop.id),
+            gte(schema.payoutStatements.remoteCreatedAt, statementsFrom),
+            lte(schema.payoutStatements.remoteCreatedAt, to),
+          ),
+        ),
+    ]);
+
+  const coverage = readCoverage(shop.syncCoverage);
 
   const local = {
     products: products[0]?.total ?? 0,
@@ -254,7 +374,9 @@ export async function checkShopCoherence(params: {
     orders: orders[0]?.total ?? 0,
     statements: statements[0]?.total ?? 0,
     ordersInWindow: ordersInWindow[0]?.total ?? 0,
+    statementsInWindow: statementsInWindow[0]?.total ?? 0,
     lastSyncAt: shop.lastSyncAt,
+    coverage: summarizeCoverage(coverage),
   };
 
   const anomalies: CoherenceAnomaly[] = [];
@@ -405,6 +527,7 @@ export async function checkShopCoherence(params: {
       fetchAllPayoutStatements({
         accountId,
         currency: "LOCAL",
+        createdAfter: isoDay(statementsFrom),
         size: 100,
         maxPages: 5,
       }),
@@ -435,6 +558,9 @@ export async function checkShopCoherence(params: {
       shopId: shop.id,
       remoteStatements: statementsForShop,
       truncated: statementsPage.truncated,
+      coverage,
+      from: statementsFrom,
+      to,
     });
     financials = financialProof.proof;
 
@@ -460,6 +586,9 @@ export async function checkShopCoherence(params: {
       shopId: shop.id,
       remoteOrders: orderPages.orders,
       truncated: orderPages.truncated,
+      coverage,
+      from,
+      to,
     });
     ordersProof = orderProof.proof;
 
@@ -483,41 +612,63 @@ export async function checkShopCoherence(params: {
     }
 
     // Manques prouvés : Jumia a plus que nous sur la même fenêtre.
+    //
+    // **Un écart de comptage n'est qualifiable que si la copie locale était
+    // complète.** Sinon, il peut simplement s'agir d'une donnée créée chez
+    // Jumia après notre dernière relecture : la conclure « manquante »
+    // serait une fausse alerte. Les preuves ligne à ligne (`financialProof`,
+    // `orderProof`) appliquent cette règle ; on ne la contourne pas ici.
     const remoteProducts = remote.products ?? 0;
     const remoteOrders = remote.orders ?? 0;
     const remoteStatementCount = remote.statements ?? 0;
+
     if (remote.products !== null && local.products < remoteProducts) {
+      const catalogueComplet = hasCompleteCoverage(coverage, "catalog");
       anomalies.push({
-        code: "donnees_manquantes",
-        severity: "critique",
-        title: `Catalogue incomplet : ${remoteProducts - local.products} produit(s) manquant(s)`,
-        evidence: `Jumia renvoie ${remoteProducts} produit(s), l'application en a ${local.products}.`,
-        cause: "Synchronisation partielle ou interrompue.",
+        code: catalogueComplet ? "donnees_manquantes" : "absence_non_qualifiable",
+        severity: catalogueComplet ? "critique" : "information",
+        title: catalogueComplet
+          ? `Catalogue incomplet : ${remoteProducts - local.products} produit(s) manquant(s)`
+          : `Catalogue : ${remoteProducts - local.products} produit(s) en plus chez Jumia (absence non qualifiée)`,
+        evidence: catalogueComplet
+          ? `Jumia renvoie ${remoteProducts} produit(s), l'application en a ${local.products}.`
+          : `Jumia renvoie ${remoteProducts} produit(s), l'application en a ${local.products}, mais la copie locale du catalogue n'est pas attestée complète : l'écart n'est pas qualifiable.`,
+        cause: catalogueComplet
+          ? "Synchronisation partielle ou interrompue."
+          : "Copie locale du catalogue en retard : la lecture n'a pas été faite (ou a échoué) depuis la dernière création de produit.",
         recommendation: "Resynchroniser le catalogue de la boutique.",
       });
-      status = "ecart";
+      if (catalogueComplet) status = "ecart";
     }
+
+    // Commandes et relevés : la preuve ligne à ligne a déjà statué. On
+    // n'ajoute un signal de comptage que si elle n'a rien conclu, et il est
+    // alors **information** : le détail par donnée reste la référence.
     if (remote.orders !== null && local.ordersInWindow < remoteOrders) {
-      anomalies.push({
-        code: "donnees_manquantes",
-        severity: "critique",
-        title: `${remoteOrders - local.ordersInWindow} commande(s) manquante(s) sur ${window.days} jours`,
-        evidence: `Jumia renvoie ${remoteOrders} commande(s) sur la fenêtre, l'application en a ${local.ordersInWindow}.`,
-        cause: "Synchronisation partielle, interrompue ou jamais relancée.",
-        recommendation: "Resynchroniser les commandes de la boutique.",
-      });
-      status = "ecart";
+      const manque = remoteOrders - local.ordersInWindow;
+      if (!orderProof.proof.missing) {
+        anomalies.push({
+          code: "absence_non_qualifiable",
+          severity: "information",
+          title: `${manque} commande(s) en plus chez Jumia que dans la copie locale`,
+          evidence: `Jumia renvoie ${remoteOrders} commande(s) sur la fenêtre, l'application en a ${local.ordersInWindow}.`,
+          cause: "Écart de périmètre entre les deux lectures (fenêtre, pagination).",
+          recommendation: "Aucune qualification : le détail par commande fait foi.",
+        });
+      }
     }
-    if (remote.statements !== null && local.statements < remoteStatementCount) {
-      anomalies.push({
-        code: "donnees_manquantes",
-        severity: "avertissement",
-        title: `${remoteStatementCount - local.statements} relevé(s) de versement manquant(s)`,
-        evidence: `Jumia renvoie ${remoteStatementCount} relevé(s) pour cette boutique, l'application en a ${local.statements}.`,
-        cause: "Relevés non synchronisés (ou hors fenêtre de l'API).",
-        recommendation: "Resynchroniser les relevés de la boutique.",
-      });
-      status = "ecart";
+    if (remote.statements !== null && local.statementsInWindow < remoteStatementCount) {
+      const manque = remoteStatementCount - local.statementsInWindow;
+      if (!financialProof.proof.missing) {
+        anomalies.push({
+          code: "absence_non_qualifiable",
+          severity: "information",
+          title: `${manque} relevé(s) en plus chez Jumia que dans la copie locale`,
+          evidence: `Jumia renvoie ${remoteStatementCount} relevé(s) sur la fenêtre, l'application en a ${local.statementsInWindow}.`,
+          cause: "Écart de périmètre entre les deux lectures (fenêtre, pagination).",
+          recommendation: "Aucune qualification : le détail par relevé fait foi.",
+        });
+      }
     }
 
     // Excédent : des données que Jumia ne renvoie plus (obsolètes, doublons).
@@ -684,6 +835,10 @@ async function proveFinancials(params: {
   shopId: string;
   remoteStatements: { shopSid?: string; [key: string]: unknown }[];
   truncated: boolean;
+  coverage: SyncCoverage;
+  /** Fenêtre comparée : les lignes locales hors fenêtre ne sont pas comparées. */
+  from: Date;
+  to: Date;
 }): Promise<{ proof: FinancialProof; anomalies: CoherenceAnomaly[] }> {
   const db = getDb();
   const localRows = await db
@@ -700,15 +855,23 @@ async function proveFinancials(params: {
       payoutAmountMinor: schema.payoutStatements.payoutAmountMinor,
       paid: schema.payoutStatements.paid,
       remoteShopSid: schema.payoutStatements.remoteShopSid,
+      remoteCreatedAt: schema.payoutStatements.remoteCreatedAt,
     })
     .from(schema.payoutStatements)
-    .where(eq(schema.payoutStatements.shopId, params.shopId));
+    .where(
+      and(
+        eq(schema.payoutStatements.shopId, params.shopId),
+        gte(schema.payoutStatements.remoteCreatedAt, params.from),
+        lte(schema.payoutStatements.remoteCreatedAt, params.to),
+      ),
+    );
 
   return compareFinancials({
     shopId: params.shopId,
     localRows,
     remoteStatements: params.remoteStatements,
     truncated: params.truncated,
+    coverage: params.coverage,
   });
 }
 
@@ -740,8 +903,17 @@ export function compareFinancials(params: {
   localRows: LocalStatementRow[];
   remoteStatements: { shopSid?: string; [key: string]: unknown }[];
   truncated?: boolean;
+  /**
+   * Couverture de la copie locale.
+   *
+   * Sans elle, **aucune** absence ne peut être qualifiée : une donnée lue
+   * chez Jumia mais absente de la base pourrait simplement n'avoir jamais
+   * été relue. C'est exactement ce qui produisait les fausses alertes
+   * financières.
+   */
+  coverage?: SyncCoverage;
 }): { proof: FinancialProof; anomalies: CoherenceAnomaly[] } {
-  const { shopId, localRows, remoteStatements, truncated = false } = params;
+  const { shopId, localRows, remoteStatements, truncated = false, coverage } = params;
   const anomalies: CoherenceAnomaly[] = [];
   const localByNumber = new Map(localRows.map((row) => [row.statementNumber, row]));
 
@@ -753,6 +925,8 @@ export function compareFinancials(params: {
   let compared = 0;
   let missing = 0;
   let divergent = 0;
+  /** Absences dont la copie locale ne permet pas de conclure. */
+  let absencesNonQualifiees = 0;
   let currency = localRows[0]?.currency ?? "XOF";
   const seen = new Set<string>();
 
@@ -779,14 +953,35 @@ export function compareFinancials(params: {
     const local = localByNumber.get(expected.statementNumber);
     if (!local) {
       missing += 1;
-      anomalies.push({
-        code: "releve_manquant",
-        severity: "critique",
-        title: `Relevé ${expected.statementNumber} absent de la base`,
-        evidence: `Jumia renvoie le relevé ${expected.statementNumber} (CA articles ${formatMoney(expected.itemRevenueMinor, expected.currency)}) alors qu'il n'est pas enregistré pour cette boutique.`,
-        cause: "Relevés jamais synchronisés, ou synchronisation interrompue.",
-        recommendation: "Resynchroniser les relevés de la boutique.",
-      });
+
+      // --- L'absence est-elle prouvée ? ---
+      //
+      // Elle ne l'est que si la copie locale était **complète** au moment
+      // où le relevé a été créé chez Jumia. Sinon, le relevé peut
+      // simplement avoir été créé après notre dernière relecture : le
+      // présenter comme une donnée manquante serait faux.
+      const qualifie = coversInstant(coverage, "statements", expected.remoteCreatedAt);
+      if (qualifie) {
+        anomalies.push({
+          code: "releve_manquant",
+          severity: "critique",
+          title: `Relevé ${expected.statementNumber} absent de la base`,
+          evidence: `Jumia renvoie le relevé ${expected.statementNumber} (CA articles ${formatMoney(expected.itemRevenueMinor, expected.currency)}) alors qu'il n'est pas enregistré pour cette boutique. La copie locale des relevés était complète à la date de création de ce relevé : l'absence est prouvée.`,
+          cause: "Relevés jamais synchronisés, ou synchronisation interrompue.",
+          recommendation: "Resynchroniser les relevés de la boutique.",
+        });
+      } else {
+        absencesNonQualifiees += 1;
+        anomalies.push({
+          code: "absence_non_qualifiable",
+          severity: "information",
+          title: `Relevé ${expected.statementNumber} : absence non qualifiable`,
+          evidence: `Jumia renvoie le relevé ${expected.statementNumber} (CA articles ${formatMoney(expected.itemRevenueMinor, expected.currency)}) qui n'est pas encore dans la copie locale, mais la copie locale des relevés n'était pas complète à la date de création de ce relevé.`,
+          cause: "Copie locale en retard : le relevé a pu être créé après la dernière relecture complète.",
+          recommendation:
+            "Relire les relevés : l'absence ne sera qualifiée que si elle persiste après une relecture complète.",
+        });
+      }
       continue;
     }
 
@@ -884,6 +1079,11 @@ export function compareFinancials(params: {
   }
 
   // Totaux : un écart global signale une dérive, pas une simple différence.
+  //
+  // Les deux totaux portent sur le **même ensemble** (les relevés comparés) :
+  // un relevé absent des deux côtés n'entre dans aucun des deux. L'écart
+  // reste donc concluant, même si d'autres absences n'ont pas pu être
+  // qualifiées.
   const totalDeltas = {
     revenue: totals.local.revenue - totals.remote.revenue,
     fees: totals.local.fees - totals.remote.fees,
@@ -913,6 +1113,7 @@ export function compareFinancials(params: {
     proof: {
       compared,
       missing,
+      unqualified: absencesNonQualifiees,
       extra,
       divergent,
       local: totals.local,
@@ -957,8 +1158,13 @@ export function compareOrders(params: {
   localRows: LocalOrderRow[];
   remoteOrders: unknown[];
   truncated?: boolean;
+  /**
+   * Couverture de la copie locale : sans elle, aucune absence ne peut être
+   * qualifiée (cf. `compareFinancials`).
+   */
+  coverage?: SyncCoverage;
 }): { proof: OrderProof; anomalies: CoherenceAnomaly[] } {
-  const { shopId, localRows, remoteOrders, truncated = false } = params;
+  const { shopId, localRows, remoteOrders, truncated = false, coverage } = params;
   const anomalies: CoherenceAnomaly[] = [];
   const localById = new Map(localRows.map((row) => [row.externalOrderId, row]));
 
@@ -971,6 +1177,8 @@ export function compareOrders(params: {
   let missing = 0;
   let divergent = 0;
   let outdated = 0;
+  /** Absences dont la copie locale ne permet pas de conclure. */
+  let absencesNonQualifiees = 0;
   let currency = localRows[0]?.currency ?? "XOF";
   const seen = new Set<string>();
 
@@ -995,14 +1203,36 @@ export function compareOrders(params: {
     const local = localById.get(expected.externalOrderId);
     if (!local) {
       missing += 1;
-      anomalies.push({
-        code: "commande_manquante",
-        severity: "critique",
-        title: `Commande ${expected.orderNumber ?? expected.externalOrderId} absente de la base`,
-        evidence: `Jumia renvoie la commande ${expected.orderNumber ?? expected.externalOrderId} (${formatMoney(expected.totalAmountMinor, orderCurrency)}) alors qu'elle n'est pas enregistrée pour cette boutique.`,
-        cause: "Commandes jamais synchronisées, ou synchronisation interrompue.",
-        recommendation: "Resynchroniser les commandes de la boutique.",
-      });
+
+      // Même règle que pour les relevés : l'absence n'est **prouvée** que si
+      // la copie locale était complète à la date de création de la commande.
+      const qualifie = coversInstant(
+        coverage,
+        "orders",
+        expected.remoteCreatedAt ?? null,
+        expected.remoteUpdatedAt ?? null,
+      );
+      if (qualifie) {
+        anomalies.push({
+          code: "commande_manquante",
+          severity: "critique",
+          title: `Commande ${expected.orderNumber ?? expected.externalOrderId} absente de la base`,
+          evidence: `Jumia renvoie la commande ${expected.orderNumber ?? expected.externalOrderId} (${formatMoney(expected.totalAmountMinor, orderCurrency)}) alors qu'elle n'est pas enregistrée pour cette boutique. La copie locale des commandes était complète à la date de création de cette commande : l'absence est prouvée.`,
+          cause: "Commandes jamais synchronisées, ou synchronisation interrompue.",
+          recommendation: "Resynchroniser les commandes de la boutique.",
+        });
+      } else {
+        absencesNonQualifiees += 1;
+        anomalies.push({
+          code: "absence_non_qualifiable",
+          severity: "information",
+          title: `Commande ${expected.orderNumber ?? expected.externalOrderId} : absence non qualifiable`,
+          evidence: `Jumia renvoie la commande ${expected.orderNumber ?? expected.externalOrderId} (${formatMoney(expected.totalAmountMinor, orderCurrency)}) qui n'est pas encore dans la copie locale, mais la copie locale des commandes n'était pas complète à la date de création de cette commande.`,
+          cause: "Copie locale en retard : la commande a pu être créée après la dernière relecture complète.",
+          recommendation:
+            "Relire les commandes : l'absence ne sera qualifiée que si elle persiste après une relecture complète.",
+        });
+      }
       continue;
     }
 
@@ -1111,6 +1341,7 @@ export function compareOrders(params: {
     proof: {
       compared,
       missing,
+      unqualified: absencesNonQualifiees,
       extra,
       divergent,
       outdated,
@@ -1129,6 +1360,10 @@ async function proveOrders(params: {
   shopId: string;
   remoteOrders: unknown[];
   truncated: boolean;
+  coverage: SyncCoverage;
+  /** Fenêtre comparée : les lignes locales hors fenêtre ne sont pas comparées. */
+  from: Date;
+  to: Date;
 }): Promise<{ proof: OrderProof; anomalies: CoherenceAnomaly[] }> {
   const db = getDb();
   const localRows = await db
@@ -1142,12 +1377,19 @@ async function proveOrders(params: {
       remoteCreatedAt: schema.orders.remoteCreatedAt,
     })
     .from(schema.orders)
-    .where(eq(schema.orders.shopId, params.shopId));
+    .where(
+      and(
+        eq(schema.orders.shopId, params.shopId),
+        gte(schema.orders.remoteCreatedAt, params.from),
+        lte(schema.orders.remoteCreatedAt, params.to),
+      ),
+    );
 
   return compareOrders({
     shopId: params.shopId,
     localRows,
     remoteOrders: params.remoteOrders,
     truncated: params.truncated,
+    coverage: params.coverage,
   });
 }
