@@ -2236,7 +2236,7 @@ anomalie.
 | -------------------------------- | --------------------------------- |
 | TypeScript                       | ✅ 0 erreur                       |
 | ESLint                           | ✅ 0 erreur                       |
-| Tests Vitest                     | ✅ **751 réussis** / 7 ignorés    |
+| Tests Vitest                     | ✅ **752 réussis** / 7 ignorés    |
 | Build `next build`               | ✅                                |
 | Migration `0024`                 | ✅ appliquée (colonne nullable)    |
 
