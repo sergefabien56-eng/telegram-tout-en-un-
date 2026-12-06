@@ -2268,6 +2268,40 @@ Le run GitHub du contrôle a été obtenu par une planification temporaire à
 7 minutes, **retirée juste après** : le déclenchement manuel exige un jeton
 d'API qu'Arena n'a pas.
 
+## Publication sur plusieurs boutiques — visibilité corrigée (06/12/2026)
+
+**Le signal :** « l'option d'envoyer les fiches sur plusieurs boutiques en
+même temps, je ne vois pas ». La fonctionnalité **existait** (lot 3 du module
+« Ajouter un produit ») et **fonctionnait** — vérifié en production : le bloc
+apparaît bien après le choix de la boutique de référence. Le défaut était
+donc la **visibilité**, pas la fonction.
+
+| Cause | Effet pour l'utilisateur |
+| ----- | ------------------------ |
+| Le bloc n'était rendu qu'`boutique && boutiquesCandidates.length > 0` | Invisible à l'arrivée sur la page : il fallait déjà avoir choisi la boutique de référence pour découvrir qu'on pouvait en choisir d'autres |
+| Titre « Déployer aussi sur (0/20) », en `text-xs text-muted` | Lu comme une légende, pas comme une fonctionnalité |
+| Aucun moyen de viser plusieurs boutiques d'un coup | Cocher chaque boutique à la main |
+| Aucun rappel du périmètre | Rien ne disait où la fiche allait partir |
+
+**Ce qui a changé** (`src/components/product-creation-form.tsx`) :
+
+- le bloc est **toujours** affiché, avec un titre explicite « Envoyer la même
+  fiche sur d'autres boutiques » ;
+- le compte est lisible : « 1 boutique sélectionnée sur 2 disponibles · 20 au
+  maximum » ;
+- un bouton **« Tout sélectionner »** (et « Tout désélectionner ») vise toutes
+  les boutiques d'un clic ;
+- un **récapitulatif du périmètre** : « La fiche partira vers MaxiShopsCI + 1
+  autre boutique. Chaque boutique reçoit son propre prix et son propre
+  stock. » ;
+- **correction** : une boutique ne peut plus être à la fois la référence et une
+  cible — elle recevrait la fiche deux fois.
+
+**Preuve** : E2E dédié `e2e/publication-multi-boutiques.spec.ts` (2 tests
+verts) ; rendu vérifié sur le build local (`captures/multiboutique-1-arrivee.png`,
+`captures/multiboutique-2-choix.png`) ; E2E existant `reprise-cibles` toujours
+vert.
+
 ## Points à surveiller après mise en production
 
 1. Le premier passage du cron de cohérence doit écrire un **instantané du

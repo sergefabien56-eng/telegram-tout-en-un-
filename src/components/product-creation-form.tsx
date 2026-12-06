@@ -855,7 +855,11 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
           <select
             value={shopId}
             onChange={(event) => {
-              setShopId(event.target.value);
+              const nouvelleBoutique = event.target.value;
+              setShopId(nouvelleBoutique);
+              // La nouvelle référence ne peut pas rester une cible : sans
+              // cela, la même boutique recevrait la fiche deux fois.
+              setCibles((prev) => prev.filter((id) => id !== nouvelleBoutique));
               setCategory(null);
               setAttributes([]);
               setAttributeValues({});
@@ -881,108 +885,160 @@ export function ProductCreationForm({ shopIdPreselected }: { shopIdPreselected?:
             publier un produit.
           </p>
         ) : null}
-
-        {/* Boutiques additionnelles : la même fiche, un prix et un stock par
-            boutique. Une boutique écartée n'empêche pas les autres de partir. */}
-        {boutique && boutiquesCandidates.length > 0 ? (
-          <div className="mt-4" data-testid="bloc-cibles">
-            <p className="text-xs font-medium text-muted">
-              Déployer aussi sur{" "}
-              <span className="text-[11px] font-normal text-muted">
-                ({cibles.length}/{DEPLOIEMENT_BOUTIQUES_MAX})
-              </span>
-            </p>
-            <ul className="mt-2 space-y-2">
-              {boutiquesCandidates.map((shop) => {
-                const coche = cibles.includes(shop.id);
-                const reglages = personnalisations[shop.id];
-                return (
-                  <li
-                    key={shop.id}
-                    className="rounded-lg border border-border p-3"
-                    data-testid="ligne-cible"
-                  >
-                    <label className="flex items-start gap-2 text-xs font-medium text-muted">
-                      <input
-                        type="checkbox"
-                        checked={coche}
-                        onChange={(event) => {
-                          setConfirmation(false);
-                          setResultats([]);
-                          setCibles((prev) =>
-                            event.target.checked
-                              ? [...prev, shop.id].slice(0, DEPLOIEMENT_BOUTIQUES_MAX)
-                              : prev.filter((id) => id !== shop.id),
-                          );
-                        }}
-                        className="focusable mt-0.5 h-4 w-4 rounded border-border"
-                      />
-                      <span>
-                        {shop.name}
-                        <span className="block text-[11px] font-normal text-muted">
-                          {shop.remoteShopId
-                            ? `Devise : ${shop.currency}`
-                            : "Non rattachée à Jumia : elle sera signalée, sans bloquer les autres."}
-                        </span>
-                      </span>
-                    </label>
-                    {coche ? (
-                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                        <label className="block text-xs font-medium text-muted">
-                          Prix ({shop.currency})
-                          <input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            value={reglages?.price ?? price}
-                            onChange={(event) =>
-                              setPersonnalisations((prev) => ({
-                                ...prev,
-                                [shop.id]: {
-                                  price: event.target.value,
-                                  stock: prev[shop.id]?.stock ?? stock,
-                                },
-                              }))
-                            }
-                            className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
-                          />
-                        </label>
-                        <label className="block text-xs font-medium text-muted">
-                          Stock
-                          <input
-                            type="number"
-                            min={0}
-                            value={reglages?.stock ?? stock}
-                            onChange={(event) =>
-                              setPersonnalisations((prev) => ({
-                                ...prev,
-                                [shop.id]: {
-                                  price: prev[shop.id]?.price ?? price,
-                                  stock: event.target.value,
-                                },
-                              }))
-                            }
-                            className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
-                          />
-                        </label>
-                      </div>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ) : null}
-        {!boutique && shops.length === 0 ? (
-          <p className="mt-2 text-xs text-muted">
-            Aucune boutique disponible : ajoutez d&apos;abord une boutique Jumia. Un produit doit
-            être rattaché à une boutique.
-          </p>
-        ) : null}
         {!boutique && shops.length > 0 ? (
           <p className="mt-2 text-xs text-muted">
             Choisissez la boutique qui portera ce produit : l&apos;envoi est refusé tant
             qu&apos;aucune boutique n&apos;est sélectionnée.
+          </p>
+        ) : null}
+
+        {/* Boutiques additionnelles : la même fiche, un prix et un stock par
+            boutique. Une boutique écartée n'empêche pas les autres de partir.
+
+            Ce bloc est **toujours** affiché. La capacité à envoyer la même
+            fiche à plusieurs boutiques en même temps doit se voir dès
+            l'arrivée sur la page : l'exiger d'abord le choix d'une
+            boutique de référence la rendait invisible — c'est-à-dire
+            inexistante pour qui ne la cherchait pas. */}
+        <div className="mt-4" data-testid="bloc-cibles">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-sm font-semibold text-night">
+              Envoyer la même fiche sur d&apos;autres boutiques
+            </p>
+            {boutiquesCandidates.length > 0 ? (
+              <button
+                type="button"
+                data-testid="tout-selectionner"
+                onClick={() => {
+                  setConfirmation(false);
+                  setResultats([]);
+                  const toutes = boutiquesCandidates
+                    .slice(0, DEPLOIEMENT_BOUTIQUES_MAX)
+                    .map((shop) => shop.id);
+                  setCibles((prev) =>
+                    prev.length === boutiquesCandidates.length ? [] : toutes,
+                  );
+                }}
+                className="focusable text-xs font-medium text-muted underline underline-offset-2 hover:text-night"
+              >
+                {cibles.length === boutiquesCandidates.length
+                  ? "Tout désélectionner"
+                  : "Tout sélectionner"}
+              </button>
+            ) : null}
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            {boutiquesCandidates.length === 0
+              ? "Aucune autre boutique accessible : la fiche ne partira que vers la boutique de référence."
+              : `${cibles.length} ${cibles.length > 1 ? "boutiques sélectionnées" : "boutique sélectionnée"} sur ${boutiquesCandidates.length} ${boutiquesCandidates.length > 1 ? "disponibles" : "disponible"} · ${DEPLOIEMENT_BOUTIQUES_MAX} au maximum. La même fiche part, avec un prix et un stock propres à chacune.`}
+          </p>
+          <ul className="mt-2 space-y-2">
+            {boutiquesCandidates.map((shop) => {
+              const coche = cibles.includes(shop.id);
+              const reglages = personnalisations[shop.id];
+              return (
+                <li
+                  key={shop.id}
+                  className="rounded-lg border border-border p-3"
+                  data-testid="ligne-cible"
+                >
+                  <label className="flex items-start gap-2 text-xs font-medium text-muted">
+                    <input
+                      type="checkbox"
+                      checked={coche}
+                      onChange={(event) => {
+                        setConfirmation(false);
+                        setResultats([]);
+                        setCibles((prev) =>
+                          event.target.checked
+                            ? [...prev, shop.id].slice(0, DEPLOIEMENT_BOUTIQUES_MAX)
+                            : prev.filter((id) => id !== shop.id),
+                        );
+                      }}
+                      className="focusable mt-0.5 h-4 w-4 rounded border-border"
+                    />
+                    <span>
+                      {shop.name}
+                      <span className="block text-[11px] font-normal text-muted">
+                        {shop.remoteShopId
+                          ? `Devise : ${shop.currency}`
+                          : "Non rattachée à Jumia : elle sera signalée, sans bloquer les autres."}
+                      </span>
+                    </span>
+                  </label>
+                  {coche ? (
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      <label className="block text-xs font-medium text-muted">
+                        Prix ({shop.currency})
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={reglages?.price ?? price}
+                          onChange={(event) =>
+                            setPersonnalisations((prev) => ({
+                              ...prev,
+                              [shop.id]: {
+                                price: event.target.value,
+                                stock: prev[shop.id]?.stock ?? stock,
+                              },
+                            }))
+                          }
+                          className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                        />
+                      </label>
+                      <label className="block text-xs font-medium text-muted">
+                        Stock
+                        <input
+                          type="number"
+                          min={0}
+                          value={reglages?.stock ?? stock}
+                          onChange={(event) =>
+                            setPersonnalisations((prev) => ({
+                              ...prev,
+                              [shop.id]: {
+                                price: prev[shop.id]?.price ?? price,
+                                stock: event.target.value,
+                              },
+                            }))
+                          }
+                          className="focusable mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-night"
+                        />
+                      </label>
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+          {boutique ? (
+            <p
+              className="mt-3 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted"
+              data-testid="portee-deploiement"
+            >
+              La fiche partira vers{" "}
+              <strong className="font-semibold text-night">
+                {boutique.name}
+                {cibles.length > 0
+                  ? ` + ${cibles.length} autre${cibles.length > 1 ? "s" : ""} boutique${cibles.length > 1 ? "s" : ""}`
+                  : ""}
+              </strong>
+              .
+              {cibles.length > 0 ? (
+                <>
+                  {" "}
+                  Chaque boutique reçoit son propre prix et son propre stock.
+                </>
+              ) : (
+                " Cochez d'autres boutiques ci-dessus pour la leur envoyer en même temps."
+              )}
+            </p>
+          ) : null}
+        </div>
+        {!boutique && shops.length === 0 ? (
+          <p className="mt-2 text-xs text-muted">
+            Aucune boutique disponible : ajoutez d&apos;abord une boutique Jumia. Un produit doit
+            être rattaché à une boutique.
           </p>
         ) : null}
       </section>
